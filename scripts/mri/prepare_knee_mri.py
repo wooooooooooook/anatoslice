@@ -93,17 +93,17 @@ SPL_LABELS: Dict[int, Tuple[str, str, str, str]] = {
     98: ("patella", "슬개골", "bone", "#f0e8d4"),
 }
 
-# Standard aagatti/nnunet_knee 9-class mapping (matches pymskt/ShapeMedKnee convention)
+# Exact aagatti/nnunet_knee Dataset500_KneeMRI 9-class mapping (verified against HF dataset.json)
 NNUNET_KNEE_LABELS: Dict[int, Tuple[str, str, str, str]] = {
-    1: ("femur", "대퇴골", "bone", "#e7dec8"),
+    1: ("patellar_cartilage", "슬개골 관절연골", "cartilage", "#7dd3fc"),
     2: ("femoral_cartilage", "대퇴골 관절연골", "cartilage", "#67e8f9"),
-    3: ("tibia", "경골", "bone", "#ddd2b8"),
-    4: ("medial_tibial_cartilage", "내측 경골 관절연골", "cartilage", "#22d3ee"),
-    5: ("lateral_tibial_cartilage", "외측 경골 관절연골", "cartilage", "#38bdf8"),
-    6: ("patella", "슬개골", "bone", "#f0e8d4"),
-    7: ("patellar_cartilage", "슬개골 관절연골", "cartilage", "#7dd3fc"),
-    8: ("medial_meniscus", "내측 반월상연골", "meniscus", "#14b8a6"),
-    9: ("lateral_meniscus", "외측 반월상연골", "meniscus", "#2dd4bf"),
+    3: ("medial_tibial_cartilage", "내측 경골 관절연골", "cartilage", "#22d3ee"),
+    4: ("lateral_tibial_cartilage", "외측 경골 관절연골", "cartilage", "#38bdf8"),
+    5: ("medial_meniscus", "내측 반월상연골", "meniscus", "#14b8a6"),
+    6: ("lateral_meniscus", "외측 반월상연골", "meniscus", "#2dd4bf"),
+    7: ("femur", "대퇴골", "bone", "#e7dec8"),
+    8: ("tibia", "경골", "bone", "#ddd2b8"),
+    9: ("patella", "슬개골", "bone", "#f0e8d4"),
 }
 
 # Fallback TotalSegmentator MR knee-relevant names
