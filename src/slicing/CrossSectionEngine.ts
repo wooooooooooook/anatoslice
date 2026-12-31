@@ -1,79 +1,52 @@
 import type {
   AnatomyEntry,
+  AtlasModule,
   PolygonLoop,
   SliceAxis,
   SliceBasis,
   SlicedStructure,
   Vec2,
 } from '../anatomy/types.ts';
+import { getModulePlaneFrame } from './PlaneFrames.ts';
+import { getOrBuildSlabIndex, queryNormalSlabRange, querySlabRange } from './SliceIndex.ts';
 
 /**
- * Returns the 3D plane basis and clinical compass labels for a given slice axis.
- * Axial follows standard anatomical / CT convention (viewed from feet upward):
- *   Top = Anterior (+Z), Bottom = Posterior (-Z)
- *   Left = Lateral / Patient Right (-X), Right = Medial (+X)
+ * Returns the 3D plane basis and clinical compass labels for a given module & slice axis.
+ * Regional modules (hip, knee, ankle) apply clinically aligned orthonormal frames and oblique planes.
  */
-export function getSliceBasis(axis: SliceAxis, position: number, flipped = false): SliceBasis {
-  const s = flipped ? -1 : 1;
-  if (axis === 'axial') {
-    return {
-      axis,
-      position,
-      planeNormal: [0, -1 * s, 0],
-      origin: [0, position, 0],
-      uAxis: [1, 0, 0],
-      vAxis: [0, 0, 1],
-      labels: {
-        top: '앞 (Anterior)',
-        bottom: '뒤 (Posterior)',
-        left: '가쪽 (Lateral)',
-        right: '안쪽 (Medial)',
-        topCode: 'A',
-        bottomCode: 'P',
-        leftCode: 'L',
-        rightCode: 'M',
-      },
-    };
-  }
-
-  if (axis === 'sagittal') {
-    return {
-      axis,
-      position,
-      planeNormal: [1 * s, 0, 0],
-      origin: [position, 0, 0],
-      uAxis: [0, 0, 1],
-      vAxis: [0, 1, 0],
-      labels: {
-        top: '위 (Superior)',
-        bottom: '아래 (Inferior)',
-        left: '뒤 (Posterior)',
-        right: '앞 (Anterior)',
-        topCode: 'S',
-        bottomCode: 'I',
-        leftCode: 'P',
-        rightCode: 'A',
-      },
-    };
-  }
-
+export function getSliceBasis(
+  axis: SliceAxis,
+  position: number,
+  flipped = false,
+  module: AtlasModule = 'lower_limb',
+): SliceBasis {
+  const frame = getModulePlaneFrame(module, axis);
+  const d = position - frame.baseCoord;
+  const origin: [number, number, number] = [
+    frame.anchor[0] + frame.stackNormal[0] * d,
+    frame.anchor[1] + frame.stackNormal[1] * d,
+    frame.anchor[2] + frame.stackNormal[2] * d,
+  ];
+  const s = frame.clipSign * (flipped ? -1 : 1);
   return {
+    module,
     axis,
     position,
-    planeNormal: [0, 0, -1 * s],
-    origin: [0, 0, position],
-    uAxis: [1, 0, 0],
-    vAxis: [0, 1, 0],
-    labels: {
-      top: '위 (Superior)',
-      bottom: '아래 (Inferior)',
-      left: '가쪽 (Lateral)',
-      right: '안쪽 (Medial)',
-      topCode: 'S',
-      bottomCode: 'I',
-      leftCode: 'L',
-      rightCode: 'M',
-    },
+    planeNormal: [
+      frame.stackNormal[0] * s,
+      frame.stackNormal[1] * s,
+      frame.stackNormal[2] * s,
+    ],
+    stackNormal: frame.stackNormal,
+    origin,
+    uAxis: frame.uAxis,
+    vAxis: frame.vAxis,
+    alignedWorldAxis: frame.alignedWorldAxis,
+    isOblique: frame.isOblique,
+    alignmentTagKo: frame.alignmentTagKo,
+    alignmentTagEn: frame.alignmentTagEn,
+    miniMapAngleDeg: frame.miniMapAngleDeg,
+    labels: frame.labels,
   };
 }
 
@@ -82,15 +55,17 @@ interface Segment2D {
   ay: number;
   bx: number;
   by: number;
-  keyA: string;
-  keyB: string;
+  keyA: number;
+  keyB: number;
   used: boolean;
 }
 
-const QUANTIZE = 10000; // 0.1 mm snapping grid for real scan meshes
+const QUANTIZE = 50000; // 0.02 mm snapping grid matching model weld precision
+const KEY_BIAS = 524288; // 2^19 offset keeps [-10m, +10m] positive
+const KEY_STRIDE = 1048576; // 2^20 stride -> exact in IEEE-754 float64 (< 2^53)
 
-function quantKey(u: number, v: number): string {
-  return `${Math.round(u * QUANTIZE)},${Math.round(v * QUANTIZE)}`;
+function quantKey(u: number, v: number): number {
+  return (Math.round(u * QUANTIZE) + KEY_BIAS) * KEY_STRIDE + (Math.round(v * QUANTIZE) + KEY_BIAS);
 }
 
 function signedArea(pts: Vec2[]): number {
@@ -111,9 +86,86 @@ function chainLength(pts: Vec2[]): number {
   return len;
 }
 
+/**
+ * Curvature-preserving 4-point interpolatory subdivision for closed 2D cross-section loops.
+ * Original vertices stay fixed (zero shrinkage, exact perimeter preservation for hollow fascia),
+ * while smooth midpoints are inserted on edges >= 0.5 mm away from sharp corners.
+ */
+function refineLoop4Point(pts: Vec2[], passes: number): Vec2[] {
+  let curr = pts;
+  const maxPts = 320;
+  for (let p = 0; p < passes; p++) {
+    const n = curr.length;
+    if (n < 4 || n >= maxPts) break;
+    const next: Vec2[] = [];
+    for (let i = 0; i < n; i++) {
+      const pPrev = curr[(i - 1 + n) % n];
+      const p0 = curr[i];
+      const p1 = curr[(i + 1) % n];
+      const pNext = curr[(i + 2) % n];
+      next.push(p0);
+
+      const ex = p1.u - p0.u;
+      const ey = p1.v - p0.v;
+      const eLen = Math.hypot(ex, ey);
+      if (eLen < 0.0005 || next.length + (n - i) >= maxPts) continue;
+
+      const d0x = p0.u - pPrev.u;
+      const d0y = p0.v - pPrev.v;
+      const l0 = Math.hypot(d0x, d0y);
+      const d2x = pNext.u - p1.u;
+      const d2y = pNext.v - p1.v;
+      const l2 = Math.hypot(d2x, d2y);
+
+      const midU = 0.5 * (p0.u + p1.u);
+      const midV = 0.5 * (p0.v + p1.v);
+
+      let ctrlU = 0.0625 * (p0.u + p1.u - pPrev.u - pNext.u);
+      let ctrlV = 0.0625 * (p0.v + p1.v - pPrev.v - pNext.v);
+
+      if (l0 > 1e-8 && l2 > 1e-8) {
+        const invE = 1 / eLen;
+        const ceU = ex * invE;
+        const ceV = ey * invE;
+        const dot0 = (d0x * ceU + d0y * ceV) / l0;
+        const dot2 = (d2x * ceU + d2y * ceV) / l2;
+        const minDot = Math.min(dot0, dot2);
+        if (minDot < 0.25) {
+          ctrlU = 0;
+          ctrlV = 0;
+        } else if (minDot < 0.55) {
+          const w = (minDot - 0.25) / 0.30;
+          ctrlU *= w;
+          ctrlV *= w;
+        }
+      } else {
+        ctrlU = 0;
+        ctrlV = 0;
+      }
+
+      const cLen = Math.hypot(ctrlU, ctrlV);
+      const maxCtrl = eLen * 0.18;
+      if (cLen > maxCtrl && cLen > 1e-12) {
+        const s = maxCtrl / cLen;
+        ctrlU *= s;
+        ctrlV *= s;
+      }
+
+      next.push({ u: midU + ctrlU, v: midV + ctrlV });
+    }
+    curr = next;
+  }
+  return curr;
+}
+
 function makeLoop(pts: Vec2[]): PolygonLoop | null {
   if (pts.length < 3) return null;
-  const area = signedArea(pts);
+  const rawArea = signedArea(pts);
+  if (Math.abs(rawArea) < 8e-8) return null;
+
+  const passes = pts.length < 36 ? 2 : pts.length < 140 ? 1 : 0;
+  const finalPts = passes > 0 ? refineLoop4Point(pts, passes) : pts;
+  const area = finalPts === pts ? rawArea : signedArea(finalPts);
   if (Math.abs(area) < 8e-8) return null;
 
   let minU = Infinity;
@@ -124,9 +176,9 @@ function makeLoop(pts: Vec2[]): PolygonLoop | null {
   let cy = 0;
   let crossSum = 0;
 
-  for (let i = 0; i < pts.length; i++) {
-    const p0 = pts[i];
-    const p1 = pts[(i + 1) % pts.length];
+  for (let i = 0; i < finalPts.length; i++) {
+    const p0 = finalPts[i];
+    const p1 = finalPts[(i + 1) % finalPts.length];
     if (p0.u < minU) minU = p0.u;
     if (p0.u > maxU) maxU = p0.u;
     if (p0.v < minV) minV = p0.v;
@@ -145,7 +197,7 @@ function makeLoop(pts: Vec2[]): PolygonLoop | null {
   }
 
   return {
-    points: pts,
+    points: finalPts,
     area,
     centroid,
     minU,
@@ -156,41 +208,76 @@ function makeLoop(pts: Vec2[]): PolygonLoop | null {
 }
 
 /**
- * Slices a single AnatomyEntry against an axis-aligned plane.
+ * Slices a single AnatomyEntry against an arbitrary oriented or axis-aligned plane.
  * Pass 1: Quantized hash stitching (0.1 mm).
  * Pass 2: Greedy nearest-endpoint open-chain merging (<= 3.5 mm) + near-closed loop sealing.
  */
 export function sliceEntry(entry: AnatomyEntry, basis: SliceBasis): SlicedStructure | null {
-  const { axis, position, uAxis, vAxis } = basis;
+  const { position, origin, stackNormal, uAxis, vAxis, alignedWorldAxis } = basis;
   const b = entry.bounds;
 
-  if (axis === 'axial' && (position < b.min.y - 1e-4 || position > b.max.y + 1e-4)) return null;
-  if (axis === 'sagittal' && (position < b.min.x - 1e-4 || position > b.max.x + 1e-4)) return null;
-  if (axis === 'coronal' && (position < b.min.z - 1e-4 || position > b.max.z + 1e-4)) return null;
+  const isWorldAligned = alignedWorldAxis !== undefined;
+  const [ox, oy, oz] = origin;
+  const [nx, ny, nz] = stackNormal;
+  const planeD = ox * nx + oy * ny + oz * nz;
+
+  if (isWorldAligned) {
+    if (alignedWorldAxis === 1 && (position < b.min.y - 1e-4 || position > b.max.y + 1e-4)) return null;
+    if (alignedWorldAxis === 0 && (position < b.min.x - 1e-4 || position > b.max.x + 1e-4)) return null;
+    if (alignedWorldAxis === 2 && (position < b.min.z - 1e-4 || position > b.max.z + 1e-4)) return null;
+  } else {
+    const minProj =
+      (nx >= 0 ? b.min.x : b.max.x) * nx +
+      (ny >= 0 ? b.min.y : b.max.y) * ny +
+      (nz >= 0 ? b.min.z : b.max.z) * nz;
+    const maxProj =
+      (nx >= 0 ? b.max.x : b.min.x) * nx +
+      (ny >= 0 ? b.max.y : b.min.y) * ny +
+      (nz >= 0 ? b.max.z : b.min.z) * nz;
+    if (planeD < minProj - 1e-4 || planeD > maxProj + 1e-4) return null;
+  }
 
   const tris = entry.triangles;
   const triCount = tris.length / 9;
   const segments: Segment2D[] = [];
-  const adj = new Map<string, number[]>();
+  const adj = new Map<number, number[]>();
 
-  const axisIdx = axis === 'sagittal' ? 0 : axis === 'axial' ? 1 : 2;
+  const slabIndex = getOrBuildSlabIndex(tris, b);
+  const slab = slabIndex
+    ? isWorldAligned
+      ? querySlabRange(slabIndex, alignedWorldAxis, position)
+      : queryNormalSlabRange(slabIndex, nx, ny, nz, planeD)
+    : null;
+  if (slabIndex && !slab) return null;
+
   const ux = uAxis[0], uy = uAxis[1], uz = uAxis[2];
   const vx = vAxis[0], vy = vAxis[1], vz = vAxis[2];
   const eps = 1e-6;
 
-  for (let i = 0; i < triCount; i++) {
+  const iterStart = slab ? slab.start : 0;
+  const iterEnd = slab ? slab.end : triCount;
+  const triIds = slab ? slab.triIds : null;
+
+  for (let ii = iterStart; ii < iterEnd; ii++) {
+    const i = triIds ? triIds[ii] : ii;
     const base = i * 9;
     const x0 = tris[base], y0 = tris[base + 1], z0 = tris[base + 2];
     const x1 = tris[base + 3], y1 = tris[base + 4], z1 = tris[base + 5];
     const x2 = tris[base + 6], y2 = tris[base + 7], z2 = tris[base + 8];
 
-    const c0 = axisIdx === 0 ? x0 : axisIdx === 1 ? y0 : z0;
-    const c1 = axisIdx === 0 ? x1 : axisIdx === 1 ? y1 : z1;
-    const c2 = axisIdx === 0 ? x2 : axisIdx === 1 ? y2 : z2;
-
-    let d0 = c0 - position;
-    let d1 = c1 - position;
-    let d2 = c2 - position;
+    let d0: number, d1: number, d2: number;
+    if (isWorldAligned) {
+      const c0 = alignedWorldAxis === 0 ? x0 : alignedWorldAxis === 1 ? y0 : z0;
+      const c1 = alignedWorldAxis === 0 ? x1 : alignedWorldAxis === 1 ? y1 : z1;
+      const c2 = alignedWorldAxis === 0 ? x2 : alignedWorldAxis === 1 ? y2 : z2;
+      d0 = c0 - position;
+      d1 = c1 - position;
+      d2 = c2 - position;
+    } else {
+      d0 = x0 * nx + y0 * ny + z0 * nz - planeD;
+      d1 = x1 * nx + y1 * ny + z1 * nz - planeD;
+      d2 = x2 * nx + y2 * ny + z2 * nz - planeD;
+    }
     if (Math.abs(d0) < eps) d0 = eps;
     if (Math.abs(d1) < eps) d1 = eps;
     if (Math.abs(d2) < eps) d2 = eps;
@@ -210,8 +297,17 @@ export function sliceEntry(entry: AnatomyEntry, basis: SliceBasis): SlicedStruct
       const ix = px + (qx - px) * t;
       const iy = py + (qy - py) * t;
       const iz = pz + (qz - pz) * t;
-      const u = ix * ux + iy * uy + iz * uz;
-      const v = ix * vx + iy * vy + iz * vz;
+      let u: number, v: number;
+      if (isWorldAligned) {
+        u = ix * ux + iy * uy + iz * uz;
+        v = ix * vx + iy * vy + iz * vz;
+      } else {
+        const rx = ix - ox;
+        const ry = iy - oy;
+        const rz = iz - oz;
+        u = rx * ux + ry * uy + rz * uz;
+        v = rx * vx + ry * vy + rz * vz;
+      }
       if (pCount === 0) {
         ax = u; ay = v; pCount = 1;
       } else {
@@ -232,16 +328,26 @@ export function sliceEntry(entry: AnatomyEntry, basis: SliceBasis): SlicedStruct
     const keyB = quantKey(bx, by);
     if (keyA === keyB) continue;
 
+    // Skip exact duplicate undirected segments from double-sided / overlapping ligament shells
+    let listA = adj.get(keyA);
+    if (listA) {
+      let dup = false;
+      for (let li = 0; li < listA.length; li++) {
+        const es = segments[listA[li]];
+        if (es.keyA === keyB || es.keyB === keyB) { dup = true; break; }
+      }
+      if (dup) continue;
+    }
+
     const segIdx = segments.length;
     segments.push({ ax, ay, bx, by, keyA, keyB, used: false });
 
-    let listA = adj.get(keyA);
-    if (!listA) { listA = []; adj.set(keyA, listA); }
-    listA.push(segIdx);
+    if (!listA) { listA = [segIdx]; adj.set(keyA, listA); }
+    else listA.push(segIdx);
 
     let listB = adj.get(keyB);
-    if (!listB) { listB = []; adj.set(keyB, listB); }
-    listB.push(segIdx);
+    if (!listB) { listB = [segIdx]; adj.set(keyB, listB); }
+    else listB.push(segIdx);
   }
 
   if (segments.length === 0) return null;
@@ -506,30 +612,35 @@ function getAxialFatPadding(yPos: number): number {
   return 0.004; // Ankle / foot
 }
 
-function computeAxialSkinEnvelope(allSlices: SlicedStructure[], position: number): Vec2[] {
+function computeAxialSkinEnvelope(allSlices: SlicedStructure[], basis: SliceBasis): Vec2[] {
   const pts: Vec2[] = [];
-  const isPelvisHip = position >= 0.785;
+  const worldY = basis.origin[1];
+  const isBilateralPelvis = basis.axis === 'axial' && basis.alignedWorldAxis === 1 && worldY >= 0.785;
 
   for (const s of allSlices) {
     const sys = s.entry.meta.system;
-    if (sys !== 'bone' && sys !== 'muscle' && sys !== 'ligament') continue;
+    if (sys !== 'bone' && sys !== 'muscle' && sys !== 'ligament' && sys !== 'tendon') continue;
+    if (!isBilateralPelvis && s.entry.meta.side === 'l') continue;
 
     for (const l of s.loops) {
       const step = Math.max(1, Math.floor(l.points.length / 48));
       for (let i = 0; i < l.points.length; i += step) {
         const p = l.points[i];
-        if (isPelvisHip) {
+        if (isBilateralPelvis) {
           pts.push(p);
           // Symmetrize right-side anatomy across midline u = 0 so unilateral gluteal/hip muscles
           // never produce an asymmetric lopsided pelvis/hip skin contour.
           if (p.u < 0) {
             pts.push({ u: -p.u, v: p.v });
           }
-        } else {
-          // Right lower limb strictly (avoid stray midline crossover)
+        } else if (basis.alignedWorldAxis === 1) {
+          // Right lower limb strictly (avoid stray midline crossover on world-aligned leg/foot axial)
           if (p.u <= 0.015) {
             pts.push(p);
           }
+        } else {
+          // Anchored regional axial / oblique_axial planes are centered at the joint origin
+          pts.push(p);
         }
       }
     }
@@ -540,7 +651,7 @@ function computeAxialSkinEnvelope(allSlices: SlicedStructure[], position: number
   const hull = convexHullCCW(pts);
   if (hull.length < 3) return [];
 
-  const fatPad = getAxialFatPadding(position);
+  const fatPad = getAxialFatPadding(worldY);
   const inflated = inflateCCW(hull, fatPad);
   // 3 Chaikin passes create a smooth organic epidermis contour
   return chaikinSmoothClosed(inflated, 3);
@@ -550,14 +661,15 @@ function computeAxialSkinEnvelope(allSlices: SlicedStructure[], position: number
  * Computes a concave Y-band silhouette envelope for Sagittal and Coronal planes
  * so the L-shaped leg + foot never gets bridged across the front of the ankle.
  */
-function computeProfileSkinEnvelope(allSlices: SlicedStructure[]): Vec2[] {
+function computeProfileSkinEnvelope(allSlices: SlicedStructure[], basis: SliceBasis): Vec2[] {
   const pts: Vec2[] = [];
   let minV = Infinity;
   let maxV = -Infinity;
 
   for (const s of allSlices) {
     const sys = s.entry.meta.system;
-    if (sys !== 'bone' && sys !== 'muscle' && sys !== 'ligament') continue;
+    if (sys !== 'bone' && sys !== 'muscle' && sys !== 'ligament' && sys !== 'tendon') continue;
+    if (basis.module !== 'lower_limb' && s.entry.meta.side === 'l') continue;
     for (const l of s.loops) {
       const step = Math.max(1, Math.floor(l.points.length / 40));
       for (let i = 0; i < l.points.length; i += step) {
@@ -621,9 +733,13 @@ function computeProfileSkinEnvelope(allSlices: SlicedStructure[]): Vec2[] {
     rightSmooth.push({ u: hi, v });
   }
 
+  // Clamp bottom cap against world floor (Y >= 0.001 m) even for anchored regional planes
+  const floorMinV = basis.vAxis[1] > 0.35 ? (0.001 - basis.origin[1]) / basis.vAxis[1] : -Infinity;
+  const bottomV = Math.max(floorMinV, minV - 0.004);
+
   // Assemble closed loop: right edge bottom->top, left edge top->bottom
   const rawLoop: Vec2[] = [
-    { u: (leftSmooth[0].u + rightSmooth[0].u) * 0.5, v: Math.max(0.001, minV - 0.004) },
+    { u: (leftSmooth[0].u + rightSmooth[0].u) * 0.5, v: bottomV },
     ...rightSmooth,
     { u: (leftSmooth[leftSmooth.length - 1].u + rightSmooth[rightSmooth.length - 1].u) * 0.5, v: maxV + 0.006 },
   ];
@@ -646,8 +762,9 @@ export function computeCrossSection(
   axis: SliceAxis,
   position: number,
   flipped = false,
+  module: AtlasModule = 'lower_limb',
 ): CrossSectionResult {
-  const basis = getSliceBasis(axis, position, flipped);
+  const basis = getSliceBasis(axis, position, flipped, module);
   const allSlices: SlicedStructure[] = [];
   const visibleSlices: SlicedStructure[] = [];
 
@@ -662,9 +779,9 @@ export function computeCrossSection(
   }
 
   const skinEnvelope =
-    axis === 'axial'
-      ? computeAxialSkinEnvelope(allSlices, position)
-      : computeProfileSkinEnvelope(allSlices);
+    axis === 'axial' || axis === 'oblique_axial'
+      ? computeAxialSkinEnvelope(allSlices, basis)
+      : computeProfileSkinEnvelope(allSlices, basis);
 
   return { basis, slices: visibleSlices, allSlices, skinEnvelope };
 }

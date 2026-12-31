@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import type { SliceBasis, SlicedStructure } from '../anatomy/types.ts';
+import type { PlaneROI, SliceBasis, SlicedStructure } from '../anatomy/types.ts';
 
 /**
  * Manages real-time solid 3D cross-section cap meshes on the active cutting plane
@@ -71,7 +71,16 @@ export class CapMeshManager {
     if (!mat) {
       mat = new THREE.MeshStandardMaterial({
         color: new THREE.Color(colorHex),
-        roughness: system === 'bone' ? 0.65 : system === 'ligament' ? 0.45 : system === 'muscle' ? 0.58 : 0.34,
+        roughness:
+          system === 'bone'
+            ? 0.65
+            : system === 'tendon'
+              ? 0.38
+              : system === 'ligament'
+                ? 0.45
+                : system === 'muscle'
+                  ? 0.58
+                  : 0.34,
         metalness: 0.04,
         emissive: new THREE.Color(colorHex),
         emissiveIntensity:
@@ -79,9 +88,11 @@ export class CapMeshManager {
             ? 0.38
             : system === 'artery' || system === 'vein'
               ? 0.28
-              : system === 'ligament'
-                ? 0.16
-                : 0.13,
+              : system === 'tendon'
+                ? 0.18
+                : system === 'ligament'
+                  ? 0.16
+                  : 0.13,
         side: THREE.DoubleSide,
       });
       this.capMaterials.set(id, mat);
@@ -95,6 +106,7 @@ export class CapMeshManager {
     hoveredId: string | null,
     selectedId: string | null,
     isolatedId: string | null,
+    roiBounds?: PlaneROI | null,
   ): void {
     this.clearCaps();
 
@@ -119,8 +131,16 @@ export class CapMeshManager {
       if (s.maxV > maxV) maxV = s.maxV;
 
       if (s.entry.meta.system === 'skin') continue;
-      // Thin fascia sheets look noisy when capped as opaque slabs; keep ligaments/bones/muscles/vessels/nerves capped
-      if (s.entry.meta.system === 'ligament' && s.outerArea < 2e-6) continue;
+      // Thin fascia/sheath membranes must never be capped as opaque discs blocking muscles underneath
+      if (
+        s.entry.meta.system === 'ligament' &&
+        (s.entry.meta.isHollowFascia === true || s.outerArea < 1.2e-6)
+      ) {
+        continue;
+      }
+      if (s.entry.meta.system === 'tendon' && s.outerArea < 8e-7) {
+        continue;
+      }
 
       if (isolatedId !== null && isolatedId !== s.entry.meta.id) continue;
 
@@ -159,9 +179,11 @@ export class CapMeshManager {
           ? 0.38
           : s.entry.meta.system === 'artery' || s.entry.meta.system === 'vein'
             ? 0.28
-            : s.entry.meta.system === 'ligament'
-              ? 0.16
-              : 0.13;
+            : s.entry.meta.system === 'tendon'
+              ? 0.18
+              : s.entry.meta.system === 'ligament'
+                ? 0.16
+                : 0.13;
 
       const mesh = new THREE.Mesh(geo, mat);
       mesh.userData.anatomyId = s.entry.meta.id;
@@ -175,14 +197,19 @@ export class CapMeshManager {
       this.capMeshes.push(mesh);
     }
 
-    if (!Number.isFinite(minU)) {
+    if (roiBounds) {
+      minU = roiBounds.minU;
+      maxU = roiBounds.maxU;
+      minV = roiBounds.minV;
+      maxV = roiBounds.maxV;
+    } else if (!Number.isFinite(minU)) {
       minU = -0.18;
       maxU = 0.04;
       minV = -0.10;
       maxV = 0.12;
     }
 
-    const pad = basis.axis === 'axial' ? 0.042 : 0.05;
+    const pad = roiBounds ? 0.015 : (basis.axis === 'axial' || basis.axis === 'oblique_axial') ? 0.042 : 0.05;
     const width = Math.max(0.14, maxU - minU + pad * 2);
     const height = Math.max(0.14, maxV - minV + pad * 2);
     const cu = (minU + maxU) * 0.5;

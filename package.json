@@ -8,6 +8,9 @@
     "build": "tsc --noEmit && vite build",
     "preview": "vite preview",
     "prepare:models": "node scripts/extractLowerLimb.mjs",
+    "prepare:lod": "node scripts/generateHighPolyLOD.mjs",
+    "prepare:knee-mri": ".venv-mri/bin/python scripts/mri/prepare_knee_mri.py --download-spl",
+    "repair:anatomy": "node scripts/repairAnatomyGeometry.mjs",
     "verify:anatomy": "tsx scripts/verifyAnatomy.ts"
   },
   "dependencies": {

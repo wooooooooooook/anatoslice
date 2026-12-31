@@ -1,0 +1,1150 @@
+{
+  "version": 1,
+  "profile": "spl",
+  "sourceName": "Harvard SPL Knee Atlas (Slicer/OpenAnatomy)",
+  "license": "Slicer/OpenAnatomy (see ATTRIBUTION.md)",
+  "attribution": "Brigham and Women's Hospital / Surgical Planning Laboratory (Harvard Medical School) - Open Anatomy Project",
+  "dims": [
+    256,
+    256,
+    120
+  ],
+  "spacingMm": [
+    0.54795,
+    0.54795,
+    1.0
+  ],
+  "worldSizeM": [
+    0.13973,
+    0.119,
+    0.13973
+  ],
+  "defaultWindow": 226,
+  "defaultLevel": 126,
+  "files": {
+    "volume": "volume.u8.gz",
+    "labels": "labels.u8.gz",
+    "mesh": "knee_seg.glb.gz"
+  },
+  "presets": {
+    "axial": [
+      {
+        "id": "distal_femur",
+        "labelKo": "대퇴 원위부",
+        "slice": 83
+      },
+      {
+        "id": "patellofemoral",
+        "labelKo": "슬개대퇴관절",
+        "slice": 83
+      },
+      {
+        "id": "meniscus",
+        "labelKo": "반월상·관절면",
+        "slice": 43
+      },
+      {
+        "id": "tibial_plateau",
+        "labelKo": "경골 고원",
+        "slice": 38
+      },
+      {
+        "id": "fibula_head",
+        "labelKo": "비골두·하퇴",
+        "slice": 16
+      }
+    ],
+    "sagittal": [
+      {
+        "id": "lateral",
+        "labelKo": "외측 구획",
+        "slice": 181
+      },
+      {
+        "id": "center",
+        "labelKo": "ACL/PCL 중심",
+        "slice": 134
+      },
+      {
+        "id": "medial",
+        "labelKo": "내측 구획",
+        "slice": 94
+      }
+    ],
+    "coronal": [
+      {
+        "id": "anterior",
+        "labelKo": "전방·슬개골",
+        "slice": 63
+      },
+      {
+        "id": "mid_joint",
+        "labelKo": "관절 중심·인대",
+        "slice": 151
+      },
+      {
+        "id": "posterior",
+        "labelKo": "후방·슬와부",
+        "slice": 185
+      }
+    ]
+  },
+  "structures": [
+    {
+      "id": "seg_9",
+      "labelId": 9,
+      "nameKo": "슬개하 지방체 (호파 지방패드)",
+      "nameEn": "Infrapatellar Fat Body",
+      "rawName": "infrapatellar_fat_body",
+      "system": "fat",
+      "color": "#e5d56e",
+      "voxelCount": 104307,
+      "volumeCm3": 31.318,
+      "centerVoxel": [
+        153.5,
+        89.39,
+        49.04
+      ],
+      "centerWorld": [
+        0.01425,
+        -0.01046,
+        0.02088
+      ],
+      "triangleCount": 16338
+    },
+    {
+      "id": "seg_12",
+      "labelId": 12,
+      "nameKo": "외측광근",
+      "nameEn": "Vastus Lateralis Muscle",
+      "rawName": "vastus_lateralis_muscle",
+      "system": "muscle",
+      "color": "#c95f62",
+      "voxelCount": 12591,
+      "volumeCm3": 3.78,
+      "centerVoxel": [
+        186.05,
+        131.5,
+        109.42
+      ],
+      "centerWorld": [
+        0.03208,
+        0.04992,
+        -0.00219
+      ],
+      "triangleCount": 11296
+    },
+    {
+      "id": "seg_13",
+      "labelId": 13,
+      "nameKo": "내측광근",
+      "nameEn": "Vastus Medialis Muscle",
+      "rawName": "vastus_medialis_muscle",
+      "system": "muscle",
+      "color": "#c95f62",
+      "voxelCount": 91600,
+      "volumeCm3": 27.503,
+      "centerVoxel": [
+        84.37,
+        93.0,
+        102.75
+      ],
+      "centerWorld": [
+        -0.02364,
+        0.04325,
+        0.0189
+      ],
+      "triangleCount": 9304
+    },
+    {
+      "id": "seg_15",
+      "labelId": 15,
+      "nameKo": "대퇴이두근",
+      "nameEn": "Biceps Femoris Muscle",
+      "rawName": "biceps_femoris_muscle",
+      "system": "muscle",
+      "color": "#b84e54",
+      "voxelCount": 61156,
+      "volumeCm3": 18.362,
+      "centerVoxel": [
+        187.02,
+        186.21,
+        92.15
+      ],
+      "centerWorld": [
+        0.03261,
+        0.03265,
+        -0.03217
+      ],
+      "triangleCount": 36132
+    },
+    {
+      "id": "seg_16",
+      "labelId": 16,
+      "nameKo": "반막양근",
+      "nameEn": "Semimembranosus Muscle",
+      "rawName": "semimembranosus_muscle",
+      "system": "muscle",
+      "color": "#b84e54",
+      "voxelCount": 120339,
+      "volumeCm3": 36.132,
+      "centerVoxel": [
+        101.32,
+        187.89,
+        95.79
+      ],
+      "centerWorld": [
+        -0.01435,
+        0.03629,
+        -0.03309
+      ],
+      "triangleCount": 12178
+    },
+    {
+      "id": "seg_17",
+      "labelId": 17,
+      "nameKo": "반건양근",
+      "nameEn": "Semitendinosus Muscle",
+      "rawName": "semitendinosus_muscle",
+      "system": "muscle",
+      "color": "#c2555a",
+      "voxelCount": 2387,
+      "volumeCm3": 0.717,
+      "centerVoxel": [
+        98.54,
+        207.31,
+        109.65
+      ],
+      "centerWorld": [
+        -0.01587,
+        0.05015,
+        -0.04373
+      ],
+      "triangleCount": 3360
+    },
+    {
+      "id": "seg_18",
+      "labelId": 18,
+      "nameKo": "박근",
+      "nameEn": "Gracilis Muscle",
+      "rawName": "gracilis_muscle",
+      "system": "muscle",
+      "color": "#c76065",
+      "voxelCount": 2878,
+      "volumeCm3": 0.864,
+      "centerVoxel": [
+        59.88,
+        168.33,
+        107.66
+      ],
+      "centerWorld": [
+        -0.03705,
+        0.04816,
+        -0.02237
+      ],
+      "triangleCount": 4102
+    },
+    {
+      "id": "seg_19",
+      "labelId": 19,
+      "nameKo": "봉공근",
+      "nameEn": "Sartorius Muscle",
+      "rawName": "sartorius_muscle",
+      "system": "muscle",
+      "color": "#cf686b",
+      "voxelCount": 41848,
+      "volumeCm3": 12.565,
+      "centerVoxel": [
+        45.88,
+        151.77,
+        87.66
+      ],
+      "centerWorld": [
+        -0.04472,
+        0.02816,
+        -0.0133
+      ],
+      "triangleCount": 33154
+    },
+    {
+      "id": "seg_20",
+      "labelId": 20,
+      "nameKo": "비복근 내측두",
+      "nameEn": "Medial Head Gastrocnemius Muscle",
+      "rawName": "medial_head_gastrocnemius_muscle",
+      "system": "muscle",
+      "color": "#b5484e",
+      "voxelCount": 182211,
+      "volumeCm3": 54.709,
+      "centerVoxel": [
+        111.59,
+        203.7,
+        29.2
+      ],
+      "centerWorld": [
+        -0.00872,
+        -0.0303,
+        -0.04175
+      ],
+      "triangleCount": 15446
+    },
+    {
+      "id": "seg_21",
+      "labelId": 21,
+      "nameKo": "비복근 외측두",
+      "nameEn": "Lateral Head Gastrocnemius Muscle",
+      "rawName": "lateral_head_gastrocnemius_muscle",
+      "system": "muscle",
+      "color": "#b5484e",
+      "voxelCount": 96520,
+      "volumeCm3": 28.98,
+      "centerVoxel": [
+        168.97,
+        219.07,
+        27.59
+      ],
+      "centerWorld": [
+        0.02272,
+        -0.03191,
+        -0.05017
+      ],
+      "triangleCount": 11014
+    },
+    {
+      "id": "seg_22",
+      "labelId": 22,
+      "nameKo": "슬와근",
+      "nameEn": "Popliteus Muscle",
+      "rawName": "popliteus_muscle",
+      "system": "muscle",
+      "color": "#a64046",
+      "voxelCount": 31555,
+      "volumeCm3": 9.474,
+      "centerVoxel": [
+        148.61,
+        179.39,
+        13.95
+      ],
+      "centerWorld": [
+        0.01157,
+        -0.04555,
+        -0.02843
+      ],
+      "triangleCount": 22468
+    },
+    {
+      "id": "seg_23",
+      "labelId": 23,
+      "nameKo": "가자미근",
+      "nameEn": "Soleus Muscle",
+      "rawName": "soleus_muscle",
+      "system": "muscle",
+      "color": "#ab444a",
+      "voxelCount": 11397,
+      "volumeCm3": 3.422,
+      "centerVoxel": [
+        179.71,
+        205.92,
+        7.55
+      ],
+      "centerWorld": [
+        0.02861,
+        -0.05195,
+        -0.04297
+      ],
+      "triangleCount": 15262
+    },
+    {
+      "id": "seg_24",
+      "labelId": 24,
+      "nameKo": "전경골근",
+      "nameEn": "Tibialis Anterior Muscle",
+      "rawName": "tibialis_anterior_muscle",
+      "system": "muscle",
+      "color": "#c45c60",
+      "voxelCount": 11593,
+      "volumeCm3": 3.481,
+      "centerVoxel": [
+        203.34,
+        144.09,
+        9.0
+      ],
+      "centerWorld": [
+        0.04155,
+        -0.0505,
+        -0.00909
+      ],
+      "triangleCount": 12262
+    },
+    {
+      "id": "seg_25",
+      "labelId": 25,
+      "nameKo": "장지신근",
+      "nameEn": "Extensor Digitorum Longus Muscle",
+      "rawName": "extensor_digitorum_longus_muscle",
+      "system": "muscle",
+      "color": "#cc6669",
+      "voxelCount": 4558,
+      "volumeCm3": 1.369,
+      "centerVoxel": [
+        211.91,
+        161.5,
+        8.72
+      ],
+      "centerWorld": [
+        0.04625,
+        -0.05078,
+        -0.01863
+      ],
+      "triangleCount": 5652
+    },
+    {
+      "id": "seg_26",
+      "labelId": 26,
+      "nameKo": "장비골근",
+      "nameEn": "Peroneus Longus Muscle",
+      "rawName": "peroneus_longus_muscle",
+      "system": "muscle",
+      "color": "#bd565a",
+      "voxelCount": 5096,
+      "volumeCm3": 1.53,
+      "centerVoxel": [
+        222.51,
+        179.22,
+        6.75
+      ],
+      "centerWorld": [
+        0.05206,
+        -0.05275,
+        -0.02834
+      ],
+      "triangleCount": 6606
+    },
+    {
+      "id": "seg_31",
+      "labelId": 31,
+      "nameKo": "전방십자인대 (ACL)",
+      "nameEn": "Anterior Cruciate Ligament",
+      "rawName": "anterior_cruciate_ligament",
+      "system": "ligament",
+      "color": "#e879f9",
+      "voxelCount": 5898,
+      "volumeCm3": 1.771,
+      "centerVoxel": [
+        133.94,
+        150.6,
+        55.03
+      ],
+      "centerWorld": [
+        0.00353,
+        -0.00447,
+        -0.01266
+      ],
+      "triangleCount": 7988
+    },
+    {
+      "id": "seg_32",
+      "labelId": 32,
+      "nameKo": "후방십자인대 (PCL)",
+      "nameEn": "Posterior Cruciate Ligament",
+      "rawName": "posterior_cruciate_ligament",
+      "system": "ligament",
+      "color": "#c084fc",
+      "voxelCount": 8256,
+      "volumeCm3": 2.479,
+      "centerVoxel": [
+        122.87,
+        160.48,
+        46.87
+      ],
+      "centerWorld": [
+        -0.00254,
+        -0.01263,
+        -0.01807
+      ],
+      "triangleCount": 11328
+    },
+    {
+      "id": "seg_33",
+      "labelId": 33,
+      "nameKo": "외측측부인대 (LCL)",
+      "nameEn": "Fibular Collateral Ligament",
+      "rawName": "fibular_collateral_ligament",
+      "system": "ligament",
+      "color": "#a78bfa",
+      "voxelCount": 7375,
+      "volumeCm3": 2.214,
+      "centerVoxel": [
+        202.42,
+        175.94,
+        57.67
+      ],
+      "centerWorld": [
+        0.04105,
+        -0.00183,
+        -0.02654
+      ],
+      "triangleCount": 12134
+    },
+    {
+      "id": "seg_34",
+      "labelId": 34,
+      "nameKo": "내측측부인대 (MCL)",
+      "nameEn": "Tibial Collateral Ligament",
+      "rawName": "tibial_collateral_ligament",
+      "system": "ligament",
+      "color": "#93c5fd",
+      "voxelCount": 11197,
+      "volumeCm3": 3.362,
+      "centerVoxel": [
+        64.24,
+        129.67,
+        45.83
+      ],
+      "centerWorld": [
+        -0.03466,
+        -0.01367,
+        -0.00119
+      ],
+      "triangleCount": 16552
+    },
+    {
+      "id": "seg_35",
+      "labelId": 35,
+      "nameKo": "슬개건 (슬개인대)",
+      "nameEn": "Patellar Ligament",
+      "rawName": "patellar_ligament",
+      "system": "tendon",
+      "color": "#f5f0dc",
+      "voxelCount": 20399,
+      "volumeCm3": 6.125,
+      "centerVoxel": [
+        167.41,
+        76.76,
+        42.77
+      ],
+      "centerWorld": [
+        0.02187,
+        -0.01673,
+        0.0278
+      ],
+      "triangleCount": 32468
+    },
+    {
+      "id": "seg_41",
+      "labelId": 41,
+      "nameKo": "대내전근건",
+      "nameEn": "Adductor Magnus Tendon",
+      "rawName": "adductor_magnus_tendon",
+      "system": "tendon",
+      "color": "#e9e3ce",
+      "voxelCount": 2671,
+      "volumeCm3": 0.802,
+      "centerVoxel": [
+        67.29,
+        133.06,
+        89.59
+      ],
+      "centerWorld": [
+        -0.03299,
+        0.03009,
+        -0.00305
+      ],
+      "triangleCount": 10954
+    },
+    {
+      "id": "seg_42",
+      "labelId": 42,
+      "nameKo": "대퇴이두근건",
+      "nameEn": "Biceps Femoris Tendon",
+      "rawName": "biceps_femoris_tendon",
+      "system": "tendon",
+      "color": "#e9e3ce",
+      "voxelCount": 10230,
+      "volumeCm3": 3.072,
+      "centerVoxel": [
+        210.79,
+        194.63,
+        55.66
+      ],
+      "centerWorld": [
+        0.04564,
+        -0.00384,
+        -0.03679
+      ],
+      "triangleCount": 21976
+    },
+    {
+      "id": "seg_43",
+      "labelId": 43,
+      "nameKo": "장경인대 (IT Band)",
+      "nameEn": "Iliotibial Tract",
+      "rawName": "iliotibial_tract",
+      "system": "tendon",
+      "color": "#d9e8dc",
+      "voxelCount": 6844,
+      "volumeCm3": 2.055,
+      "centerVoxel": [
+        202.01,
+        134.65,
+        102.55
+      ],
+      "centerWorld": [
+        0.04083,
+        0.04305,
+        -0.00392
+      ],
+      "triangleCount": 10114
+    },
+    {
+      "id": "seg_44",
+      "labelId": 44,
+      "nameKo": "슬와근건",
+      "nameEn": "Popliteus Tendon",
+      "rawName": "popliteus_tendon",
+      "system": "tendon",
+      "color": "#e2decf",
+      "voxelCount": 3909,
+      "volumeCm3": 1.174,
+      "centerVoxel": [
+        189.75,
+        182.25,
+        48.83
+      ],
+      "centerWorld": [
+        0.03411,
+        -0.01067,
+        -0.03
+      ],
+      "triangleCount": 8776
+    },
+    {
+      "id": "seg_46",
+      "labelId": 46,
+      "nameKo": "가자미근건",
+      "nameEn": "Soleus Tendon",
+      "rawName": "soleus_tendon",
+      "system": "tendon",
+      "color": "#dfd9c8",
+      "voxelCount": 4257,
+      "volumeCm3": 1.278,
+      "centerVoxel": [
+        194.44,
+        201.76,
+        8.06
+      ],
+      "centerWorld": [
+        0.03668,
+        -0.05144,
+        -0.04069
+      ],
+      "triangleCount": 10572
+    },
+    {
+      "id": "seg_47",
+      "labelId": 47,
+      "nameKo": "반건양근건",
+      "nameEn": "Semitendinosus Tendon",
+      "rawName": "semitendinosus_tendon",
+      "system": "tendon",
+      "color": "#ebe6d5",
+      "voxelCount": 8162,
+      "volumeCm3": 2.451,
+      "centerVoxel": [
+        82.79,
+        194.06,
+        64.82
+      ],
+      "centerWorld": [
+        -0.0245,
+        0.00532,
+        -0.03647
+      ],
+      "triangleCount": 16252
+    },
+    {
+      "id": "seg_48",
+      "labelId": 48,
+      "nameKo": "박근건",
+      "nameEn": "Gracilis Tendon",
+      "rawName": "gracilis_tendon",
+      "system": "tendon",
+      "color": "#ebe6d5",
+      "voxelCount": 2959,
+      "volumeCm3": 0.888,
+      "centerVoxel": [
+        57.99,
+        160.12,
+        62.6
+      ],
+      "centerWorld": [
+        -0.03809,
+        0.0031,
+        -0.01787
+      ],
+      "triangleCount": 8102
+    },
+    {
+      "id": "seg_61",
+      "labelId": 61,
+      "nameKo": "총비골신경",
+      "nameEn": "Peroneus Nerve",
+      "rawName": "peroneus_nerve",
+      "system": "nerve",
+      "color": "#facc15",
+      "voxelCount": 4797,
+      "volumeCm3": 1.44,
+      "centerVoxel": [
+        194.35,
+        208.68,
+        48.51
+      ],
+      "centerWorld": [
+        0.03663,
+        -0.01099,
+        -0.04448
+      ],
+      "triangleCount": 10868
+    },
+    {
+      "id": "seg_62",
+      "labelId": 62,
+      "nameKo": "경골신경",
+      "nameEn": "Tibialis Nerve",
+      "rawName": "tibialis_nerve",
+      "system": "nerve",
+      "color": "#fbbf24",
+      "voxelCount": 6045,
+      "volumeCm3": 1.815,
+      "centerVoxel": [
+        149.74,
+        199.15,
+        64.41
+      ],
+      "centerWorld": [
+        0.01219,
+        0.00491,
+        -0.03926
+      ],
+      "triangleCount": 12748
+    },
+    {
+      "id": "seg_63",
+      "labelId": 63,
+      "nameKo": "경골신경 근육가지",
+      "nameEn": "Muscular Branches Tibialis Nerve",
+      "rawName": "muscular_branches_tibialis_nerve",
+      "system": "nerve",
+      "color": "#f59e0b",
+      "voxelCount": 595,
+      "volumeCm3": 0.179,
+      "centerVoxel": [
+        146.98,
+        216.8,
+        62.17
+      ],
+      "centerWorld": [
+        0.01067,
+        0.00267,
+        -0.04893
+      ],
+      "triangleCount": 2974
+    },
+    {
+      "id": "seg_64",
+      "labelId": 64,
+      "nameKo": "내측비복피부신경",
+      "nameEn": "Medial Sural Cutaneous Nerve",
+      "rawName": "medial_sural_cutaneous_nerve",
+      "system": "nerve",
+      "color": "#fde047",
+      "voxelCount": 390,
+      "volumeCm3": 0.117,
+      "centerVoxel": [
+        142.69,
+        227.89,
+        39.38
+      ],
+      "centerWorld": [
+        0.00833,
+        -0.02012,
+        -0.05501
+      ],
+      "triangleCount": 2076
+    },
+    {
+      "id": "seg_71",
+      "labelId": 71,
+      "nameKo": "슬와동맥",
+      "nameEn": "Popliteal Artery",
+      "rawName": "popliteal_artery",
+      "system": "artery",
+      "color": "#ef4444",
+      "voxelCount": 14898,
+      "volumeCm3": 4.473,
+      "centerVoxel": [
+        143.49,
+        185.18,
+        67.32
+      ],
+      "centerWorld": [
+        0.00876,
+        0.00782,
+        -0.0316
+      ],
+      "triangleCount": 17680
+    },
+    {
+      "id": "seg_72",
+      "labelId": 72,
+      "nameKo": "슬와정맥",
+      "nameEn": "Popliteal Vein",
+      "rawName": "popliteal_vein",
+      "system": "vein",
+      "color": "#3b82f6",
+      "voxelCount": 15833,
+      "volumeCm3": 4.754,
+      "centerVoxel": [
+        150.33,
+        188.53,
+        67.76
+      ],
+      "centerWorld": [
+        0.01251,
+        0.00826,
+        -0.03344
+      ],
+      "triangleCount": 27262
+    },
+    {
+      "id": "seg_73",
+      "labelId": 73,
+      "nameKo": "상내측슬동맥",
+      "nameEn": "Superior Medial Genicular Artery",
+      "rawName": "superior_medial_genicular_artery",
+      "system": "artery",
+      "color": "#f87171",
+      "voxelCount": 999,
+      "volumeCm3": 0.3,
+      "centerVoxel": [
+        112.2,
+        122.4,
+        94.2
+      ],
+      "centerWorld": [
+        -0.00838,
+        0.0347,
+        0.00279
+      ],
+      "triangleCount": 4834
+    },
+    {
+      "id": "seg_74",
+      "labelId": 74,
+      "nameKo": "상외측슬동맥",
+      "nameEn": "Superior Lateral Genicular Artery",
+      "rawName": "superior_lateral_genicular_artery",
+      "system": "artery",
+      "color": "#f87171",
+      "voxelCount": 2086,
+      "volumeCm3": 0.626,
+      "centerVoxel": [
+        165.67,
+        137.9,
+        97.67
+      ],
+      "centerWorld": [
+        0.02092,
+        0.03817,
+        -0.0057
+      ],
+      "triangleCount": 6740
+    },
+    {
+      "id": "seg_75",
+      "labelId": 75,
+      "nameKo": "중슬동맥",
+      "nameEn": "Middle Genicular Artery",
+      "rawName": "middle_genicular_artery",
+      "system": "artery",
+      "color": "#fb7185",
+      "voxelCount": 305,
+      "volumeCm3": 0.092,
+      "centerVoxel": [
+        126.18,
+        160.99,
+        75.29
+      ],
+      "centerWorld": [
+        -0.00072,
+        0.01579,
+        -0.01835
+      ],
+      "triangleCount": 1190
+    },
+    {
+      "id": "seg_77",
+      "labelId": 77,
+      "nameKo": "대복재정맥",
+      "nameEn": "Great Saphenous Vein",
+      "rawName": "great_saphenous_vein",
+      "system": "vein",
+      "color": "#60a5fa",
+      "voxelCount": 3149,
+      "volumeCm3": 0.945,
+      "centerVoxel": [
+        40.24,
+        150.11,
+        64.62
+      ],
+      "centerWorld": [
+        -0.04782,
+        0.00512,
+        -0.01239
+      ],
+      "triangleCount": 7312
+    },
+    {
+      "id": "seg_78",
+      "labelId": 78,
+      "nameKo": "소복재정맥",
+      "nameEn": "Small Saphenous Vein",
+      "rawName": "small_saphenous_vein",
+      "system": "vein",
+      "color": "#38bdf8",
+      "voxelCount": 801,
+      "volumeCm3": 0.241,
+      "centerVoxel": [
+        140.04,
+        227.01,
+        29.36
+      ],
+      "centerWorld": [
+        0.00687,
+        -0.03014,
+        -0.05453
+      ],
+      "triangleCount": 2904
+    },
+    {
+      "id": "seg_81",
+      "labelId": 81,
+      "nameKo": "외측 반월상연골",
+      "nameEn": "Lateral Meniscus",
+      "rawName": "lateral_meniscus",
+      "system": "meniscus",
+      "color": "#2dd4bf",
+      "voxelCount": 6252,
+      "volumeCm3": 1.877,
+      "centerVoxel": [
+        180.94,
+        164.34,
+        47.46
+      ],
+      "centerWorld": [
+        0.02928,
+        -0.01204,
+        -0.02019
+      ],
+      "triangleCount": 12622
+    },
+    {
+      "id": "seg_82",
+      "labelId": 82,
+      "nameKo": "내측 반월상연골",
+      "nameEn": "Medial Meniscus",
+      "rawName": "medial_meniscus",
+      "system": "meniscus",
+      "color": "#14b8a6",
+      "voxelCount": 7445,
+      "volumeCm3": 2.235,
+      "centerVoxel": [
+        94.11,
+        137.86,
+        38.84
+      ],
+      "centerWorld": [
+        -0.0183,
+        -0.02066,
+        -0.00568
+      ],
+      "triangleCount": 14734
+    },
+    {
+      "id": "seg_83",
+      "labelId": 83,
+      "nameKo": "대퇴골 관절연골",
+      "nameEn": "Femoral Cartilage",
+      "rawName": "femoral_cartilage",
+      "system": "cartilage",
+      "color": "#67e8f9",
+      "voxelCount": 44609,
+      "volumeCm3": 13.394,
+      "centerVoxel": [
+        134.05,
+        135.81,
+        54.93
+      ],
+      "centerWorld": [
+        0.00359,
+        -0.00457,
+        -0.00455
+      ],
+      "triangleCount": 94848
+    },
+    {
+      "id": "seg_84",
+      "labelId": 84,
+      "nameKo": "외측 경골 관절연골",
+      "nameEn": "Lateral Tibial Cartilage",
+      "rawName": "lateral_tibial_cartilage",
+      "system": "cartilage",
+      "color": "#38bdf8",
+      "voxelCount": 13552,
+      "volumeCm3": 4.069,
+      "centerVoxel": [
+        172.26,
+        162.1,
+        43.17
+      ],
+      "centerWorld": [
+        0.02453,
+        -0.01633,
+        -0.01896
+      ],
+      "triangleCount": 26388
+    },
+    {
+      "id": "seg_85",
+      "labelId": 85,
+      "nameKo": "내측 경골 관절연골",
+      "nameEn": "Medial Tibial Cartilage",
+      "rawName": "medial_tibial_cartilage",
+      "system": "cartilage",
+      "color": "#22d3ee",
+      "voxelCount": 9180,
+      "volumeCm3": 2.756,
+      "centerVoxel": [
+        96.55,
+        144.59,
+        36.34
+      ],
+      "centerWorld": [
+        -0.01696,
+        -0.02316,
+        -0.00936
+      ],
+      "triangleCount": 17804
+    },
+    {
+      "id": "seg_86",
+      "labelId": 86,
+      "nameKo": "슬개골 관절연골",
+      "nameEn": "Patellar Cartilage",
+      "rawName": "patellar_cartilage",
+      "system": "cartilage",
+      "color": "#7dd3fc",
+      "voxelCount": 12823,
+      "volumeCm3": 3.85,
+      "centerVoxel": [
+        146.26,
+        76.47,
+        86.23
+      ],
+      "centerWorld": [
+        0.01028,
+        0.02673,
+        0.02796
+      ],
+      "triangleCount": 18182
+    },
+    {
+      "id": "seg_95",
+      "labelId": 95,
+      "nameKo": "대퇴골",
+      "nameEn": "Femur",
+      "rawName": "femur",
+      "system": "bone",
+      "color": "#e7dec8",
+      "voxelCount": 470814,
+      "volumeCm3": 141.363,
+      "centerVoxel": [
+        130.9,
+        128.28,
+        73.04
+      ],
+      "centerWorld": [
+        0.00186,
+        0.01354,
+        -0.00043
+      ],
+      "triangleCount": 28388
+    },
+    {
+      "id": "seg_96",
+      "labelId": 96,
+      "nameKo": "경골",
+      "nameEn": "Tibia",
+      "rawName": "tibia",
+      "system": "bone",
+      "color": "#ddd2b8",
+      "voxelCount": 304931,
+      "volumeCm3": 91.556,
+      "centerVoxel": [
+        150.62,
+        141.5,
+        24.49
+      ],
+      "centerWorld": [
+        0.01267,
+        -0.03501,
+        -0.00767
+      ],
+      "triangleCount": 21408
+    },
+    {
+      "id": "seg_97",
+      "labelId": 97,
+      "nameKo": "비골",
+      "nameEn": "Fibula",
+      "rawName": "fibula",
+      "system": "bone",
+      "color": "#d2c7ac",
+      "voxelCount": 35300,
+      "volumeCm3": 10.599,
+      "centerVoxel": [
+        202.4,
+        192.16,
+        16.33
+      ],
+      "centerWorld": [
+        0.04104,
+        -0.04317,
+        -0.03543
+      ],
+      "triangleCount": 18056
+    },
+    {
+      "id": "seg_98",
+      "labelId": 98,
+      "nameKo": "슬개골",
+      "nameEn": "Patella",
+      "rawName": "patella",
+      "system": "bone",
+      "color": "#f0e8d4",
+      "voxelCount": 52290,
+      "volumeCm3": 15.7,
+      "centerVoxel": [
+        147.79,
+        63.26,
+        82.63
+      ],
+      "centerWorld": [
+        0.01112,
+        0.02313,
+        0.0352
+      ],
+      "triangleCount": 24132
+    }
+  ]
+}

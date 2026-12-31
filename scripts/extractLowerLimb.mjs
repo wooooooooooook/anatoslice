@@ -11,20 +11,25 @@ const ROOT = path.resolve(__dirname, '..');
 const CACHE_DIR = '/tmp/zanatomy-cache';
 const OUT_DIR = path.join(ROOT, 'public', 'models');
 
-const SOURCE_BASE = 'https://raw.githubusercontent.com/JMK712/human-anatomy-online/main/public/models';
+const JMK_BASE = 'https://raw.githubusercontent.com/JMK712/human-anatomy-online/main/public/models';
+const NQWRC_BASE = 'https://raw.githubusercontent.com/nqwrc/3d-anatomy/master/public/models';
+const MUSI27_BASE = 'https://raw.githubusercontent.com/musi27/live-anatomy-atlas/main/public/models/body-rest';
 
-const SOURCES = [
+const JMK_SOURCES = [
   { key: 'skeleton', prefix: 'll_sk', srcFile: 'skeleton.glb', outFile: 'lower_limb_skeleton.glb' },
-  { key: 'muscular', prefix: 'll_mu', srcFile: 'muscular.glb', outFile: 'lower_limb_muscular.glb' },
   { key: 'cardiovascular', prefix: 'll_cv', srcFile: 'cardiovascular.glb', outFile: 'lower_limb_cardiovascular.glb' },
   { key: 'nervous', prefix: 'll_nv', srcFile: 'nervous.glb', outFile: 'lower_limb_nervous.glb' },
 ];
 
 const EXCLUDE_RE = /\b(hand|finger of hand|thumb|carpal|metacarpal|pollicis?|pollic|radius|ulna|humerus|brachial|radial|ulnar|median nerve|palmar|thenar|hypothenar|carpi|forearm|antebrachial|antebrach|cubital|axillar|subclavian|rib|ribs|sternum|thorac|cervical|skull|crani|mandib|clavic|scapul|pectoralis|latissimus|rectus abdominis|abdominal oblique|linea alba|investing abdominal|thoracolumbar|rotatores|interspinales|transversus abdominis|pyramidalis|erector spinae|quadratus lumborum|multifidus|longissimus|iliocostalis|spinalis|serratus|trapezius|diaphragm|intercostal|subcostal|renal|mesenteric|celiac|hepatic|splenic|phrenic|vagus|gastric|appendicular|ovarian|testicular|suprarenal|adrenal|gonadal|spermatic|uterine|vesical|prostatic|vaginal|middle rectal|penis|clitoris|scrotum|spinal cord|cauda equina|filum|dura mater|arachnoid|pia mater|eye|ear|tooth|teeth|vertebra\s+[ct]|vertebra\s+l[1-4]|intervertebral\s+disc.*[ct]|intervertebral\s+disc.*l[1-3]|sacral canal|costovertebral|costotransverse|sternocostal|xiphoid|manubrium|hyoid|laryn|pharyn|trachea|bronch|lung|heart|atrium|ventricle|pericard|pulmonary|coronary|jugular|carotid|facial|temporal|occipital|frontal|parietal|maxilla|zygomat|nasal|orbit|optic|olfactory|oculomotor|trochlear|trigeminal|abducens|vestibulocochlear|glossopharyngeal|accessory|hypoglossal|deltoid|biceps brachii|triceps|coracobrachialis|brachioradialis|pronator|supinator|anconeus|flexor carpi|extensor carpi|lumbrical.*hand|interosseous.*hand|interossei.*hand|dorsal.*hand|palmaris)\b/i;
 
-const BILATERAL_PELVIS_RE = /\b(sacrum|sacral|coccyx|coccygeal|hip bone|ilium|iliac crest|ischium|ischial|pubis|pubic|acetabul|sacroiliac|sacrospinous|sacrotuberous|iliolumbar|inguinal|obturator membrane|common iliac|abdominal aorta|inferior vena cava|lumbosacral|median sacral|iliolumbar)\b/i;
+const JOINT_EXCLUDE_RE = /\b(wrist|hand|carpal|metacarpal|forearm|radio-ulnar|ulnocarpal|ulnotriquetral|pisotriquetral|pisohamate|scapholunate|lunotriquetral|triquetrohamate|radial collateral|ulnar collateral|hypothenar|intertransverse|l3-l4|anterior longitudinal|posterior longitudinal|ligamenta flava|interspinous|supraspinous|nucleus pulposus|intercornual|triradiate)\b/i;
 
-const LIGAMENT_RE = /\b(ligament|meniscus|cartilage|symphysis|membrane|capsule|labrum|retinaculum|bursa|fascia|tract|aponeurosis|sheath|septum|fat pad|interosseous)\b/i;
+const BILATERAL_PELVIS_RE = /\b(sacrum|sacral|coccyx|coccygeal|hip bone|ilium|iliac crest|ischium|ischial|pubis|pubic|acetabul|sacroiliac|sacro-iliac|sacrospinous|sacrotuberous|sacrococcygeal|iliolumbar|inguinal|obturator membrane|common iliac|abdominal aorta|inferior vena cava|lumbosacral|median sacral|interpubic|intervertebral disc l[45]|transversalis fascia)\b/i;
+
+const LIGAMENT_RE = /\b(ligament|meniscus|cartilage|symphysis|membrane|capsule|labrum|retinaculum|fascia|tract|aponeurosis|sheath|sheaths|septum|fat pad|interosseous|tendinous arch|iliopectineal arch)\b/i;
+
+const BURSA_RE = /\bbursae?\b/i;
 
 const VEIN_RE = /\b(vein|veins|vena|venae|venous|saphenous)\b/i;
 
@@ -32,13 +37,12 @@ const SUPERFICIAL_MUSCLE_RE = /\b(gluteus maximus|gluteus medius|tensor fasciae 
 
 const DEEP_FOOT_OR_HAND_CHECK = /\b(of hand|of finger|of thumb)\b/i;
 
-async function ensureCachedFile(srcFile) {
+async function ensureCachedUrl(cacheFileName, url) {
   fs.mkdirSync(CACHE_DIR, { recursive: true });
-  const cachePath = path.join(CACHE_DIR, srcFile);
+  const cachePath = path.join(CACHE_DIR, cacheFileName);
   if (fs.existsSync(cachePath) && fs.statSync(cachePath).size > 10000) {
     return cachePath;
   }
-  const url = `${SOURCE_BASE}/${srcFile}`;
   console.log(`Downloading ${url} ...`);
   const res = await fetch(url);
   if (!res.ok) {
@@ -46,13 +50,21 @@ async function ensureCachedFile(srcFile) {
   }
   const buf = Buffer.from(await res.arrayBuffer());
   fs.writeFileSync(cachePath, buf);
-  console.log(`  Cached ${srcFile} (${(buf.length / 1024 / 1024).toFixed(2)} MB)`);
+  console.log(`  Cached ${cacheFileName} (${(buf.length / 1024 / 1024).toFixed(2)} MB)`);
   return cachePath;
+}
+
+function getNodeRawName(node, mesh, stripExp = false) {
+  const extrasName = node.getExtras()?.za_name;
+  let nm = String(extrasName || node.getName() || mesh.getName() || '').trim();
+  if (stripExp) {
+    nm = nm.replace(/^exp_/, '');
+  }
+  return nm;
 }
 
 function parseNodeMeta(rawName, centerX) {
   const trimmed = String(rawName || '').trim();
-  // Detect explicit side suffix like ".r", ".r.001", ".l", ".l.002"
   let side = 'mid';
   const sideMatch = trimmed.match(/\.([rl])(?:\.\d+)?$/i);
   if (sideMatch) {
@@ -67,7 +79,6 @@ function parseNodeMeta(rawName, centerX) {
     side = 'l';
   }
 
-  // Strip Blender numeric suffixes and side suffixes for display English name
   let clean = trimmed
     .replace(/\.([rl])(?:\.\d+)?$/i, '')
     .replace(/\.\d+$/i, '')
@@ -75,10 +86,18 @@ function parseNodeMeta(rawName, centerX) {
     .replace(/\s+/g, ' ')
     .trim();
 
-  // Remove stray trailing single letter side artifact
   if (clean.endsWith('..')) clean = clean.slice(0, -2).trim();
 
   return { rawName: trimmed, nameEn: clean || trimmed, side };
+}
+
+function makeTendonName(muscleNameEn) {
+  const trimmed = muscleNameEn.trim();
+  if (/^tendon of\b/i.test(trimmed) || /\btendon$/i.test(trimmed)) {
+    return trimmed;
+  }
+  const lowered = trimmed.charAt(0).toLowerCase() + trimmed.slice(1);
+  return `Tendon of ${lowered}`;
 }
 
 function mat4Det3(m) {
@@ -131,9 +150,135 @@ function extractWorldTriangles(prim, worldMat) {
   return out;
 }
 
+function concatFloat32Arrays(chunks) {
+  let total = 0;
+  for (const c of chunks) total += c.length;
+  const out = new Float32Array(total);
+  let off = 0;
+  for (const c of chunks) {
+    out.set(c, off);
+    off += c.length;
+  }
+  return out;
+}
+
 /**
- * Clips a flat triangle Float32Array against Y <= maxY using exact single-plane clipping.
+ * Watertight MTJ Boundary-Loop Capper:
+ * Welds vertices at 0.02 mm precision, identifies unmatched directed boundary edges (u->v where v->u is absent),
+ * traces each closed boundary loop, and appends centroid fan triangles (v, u, centroid) to close the mesh cleanly.
  */
+function capBoundaryLoops(tris) {
+  const Q = 50000; // 0.02 mm precision
+  const map = new Map();
+  const verts = [];
+  const faces = [];
+
+  const nTri = tris.length / 9;
+  for (let t = 0; t < nTri; t++) {
+    const base = t * 9;
+    const ids = [0, 0, 0];
+    for (let k = 0; k < 3; k++) {
+      const px = tris[base + k * 3];
+      const py = tris[base + k * 3 + 1];
+      const pz = tris[base + k * 3 + 2];
+      const key = `${Math.round(px * Q)},${Math.round(py * Q)},${Math.round(pz * Q)}`;
+      let id = map.get(key);
+      if (id === undefined) {
+        id = verts.length / 3;
+        map.set(key, id);
+        verts.push(px, py, pz);
+      }
+      ids[k] = id;
+    }
+    if (ids[0] !== ids[1] && ids[1] !== ids[2] && ids[2] !== ids[0]) {
+      faces.push(ids);
+    }
+  }
+
+  const directed = new Set();
+  for (const [a, b, c] of faces) {
+    directed.add(`${a}>${b}`);
+    directed.add(`${b}>${c}`);
+    directed.add(`${c}>${a}`);
+  }
+
+  const adj = new Map();
+  for (const [a, b, c] of faces) {
+    for (const [u, v] of [[a, b], [b, c], [c, a]]) {
+      if (!directed.has(`${v}>${u}`)) {
+        let list = adj.get(u);
+        if (!list) {
+          list = [];
+          adj.set(u, list);
+        }
+        list.push(v);
+      }
+    }
+  }
+
+  if (adj.size === 0) return tris;
+
+  const used = new Set();
+  const capFloats = [];
+
+  for (const [startU, vs] of adj.entries()) {
+    for (const nextV of vs) {
+      const ek = `${startU}>${nextV}`;
+      if (used.has(ek)) continue;
+
+      const loop = [startU];
+      let curr = nextV;
+      used.add(ek);
+      let guard = 20000;
+
+      while (curr !== startU && guard-- > 0) {
+        loop.push(curr);
+        const nbs = adj.get(curr);
+        if (!nbs) break;
+        let picked = -1;
+        for (const nb of nbs) {
+          if (!used.has(`${curr}>${nb}`)) {
+            picked = nb;
+            break;
+          }
+        }
+        if (picked === -1) break;
+        used.add(`${curr}>${picked}`);
+        curr = picked;
+      }
+
+      if (curr === startU && loop.length >= 3) {
+        let cx = 0, cy = 0, cz = 0;
+        for (const vid of loop) {
+          cx += verts[vid * 3];
+          cy += verts[vid * 3 + 1];
+          cz += verts[vid * 3 + 2];
+        }
+        cx /= loop.length;
+        cy /= loop.length;
+        cz /= loop.length;
+
+        for (let i = 0; i < loop.length; i++) {
+          const u = loop[i];
+          const v = loop[(i + 1) % loop.length];
+          // Opposite orientation (v, u, centroid) matches neighbor edge orientation to seal outward
+          capFloats.push(
+            verts[v * 3], verts[v * 3 + 1], verts[v * 3 + 2],
+            verts[u * 3], verts[u * 3 + 1], verts[u * 3 + 2],
+            cx, cy, cz,
+          );
+        }
+      }
+    }
+  }
+
+  if (capFloats.length === 0) return tris;
+  const out = new Float32Array(tris.length + capFloats.length);
+  out.set(tris, 0);
+  out.set(capFloats, tris.length);
+  return out;
+}
+
 function clipTrianglesAboveY(tris, maxY) {
   const out = [];
   const triCount = tris.length / 9;
@@ -194,29 +339,33 @@ function computeBounds(tris) {
   return { min: [minX, minY, minZ], max: [maxX, maxY, maxZ] };
 }
 
-function classifySystem(sourceKey, nameEn) {
-  if (sourceKey === 'skeleton') {
-    return {
-      system: LIGAMENT_RE.test(nameEn) ? 'ligament' : 'bone',
-      muscleDepth: undefined,
-    };
+function isValidTriangleBuffer(tris) {
+  if (!tris || tris.length < 9) return false;
+  for (let i = 0; i < tris.length; i++) {
+    if (!Number.isFinite(tris[i])) return false;
   }
-  if (sourceKey === 'muscular') {
-    if (LIGAMENT_RE.test(nameEn)) {
-      return { system: 'ligament', muscleDepth: undefined };
-    }
-    return {
-      system: 'muscle',
-      muscleDepth: SUPERFICIAL_MUSCLE_RE.test(nameEn) ? 'superficial' : 'deep',
-    };
+  return true;
+}
+
+function passesCorridorFilter(nameEn, side, bounds, isJointSource = false) {
+  if (EXCLUDE_RE.test(nameEn) || DEEP_FOOT_OR_HAND_CHECK.test(nameEn)) return false;
+  if (BURSA_RE.test(nameEn)) return false;
+  if (isJointSource && JOINT_EXCLUDE_RE.test(nameEn)) return false;
+
+  if (bounds.min[1] > 1.03) return false;
+  const centerX = (bounds.min[0] + bounds.max[0]) * 0.5;
+  if (centerX < -0.23 || centerX > 0.23) return false;
+  if (bounds.min[0] < -0.265 || bounds.max[0] > 0.265) return false;
+
+  const isBilateral = BILATERAL_PELVIS_RE.test(nameEn);
+  if (!isBilateral) {
+    if (side === 'l') return false;
+    if (side === 'mid' && centerX > 0.025) return false;
+    if (centerX > 0.03) return false;
   }
-  if (sourceKey === 'cardiovascular') {
-    return {
-      system: VEIN_RE.test(nameEn) ? 'vein' : 'artery',
-      muscleDepth: undefined,
-    };
-  }
-  return { system: 'nerve', muscleDepth: undefined };
+
+  if (bounds.min[1] > 0.99 && !isBilateral) return false;
+  return true;
 }
 
 function computeVertexNormalsFromNonIndexed(positions) {
@@ -239,16 +388,12 @@ function computeVertexNormalsFromNonIndexed(positions) {
   return normals;
 }
 
-/**
- * Welds duplicate vertices cleanly via quantized spatial hash to create compact indexed meshes
- * before Draco re-encoding (preserves exact geometry & smooth averaged normals!).
- */
 function buildIndexedMeshArrays(positions) {
   const map = new Map();
   const vertOut = [];
   const normAcc = [];
   const indices = new Uint32Array(positions.length / 3);
-  const Q = 50000; // 0.02 mm precision
+  const Q = 50000;
 
   for (let t = 0; t < positions.length; t += 9) {
     const ax = positions[t], ay = positions[t + 1], az = positions[t + 2];
@@ -297,12 +442,8 @@ function buildIndexedMeshArrays(positions) {
   };
 }
 
-function isValidTriangleBuffer(tris) {
-  if (!tris || tris.length < 9) return false;
-  for (let i = 0; i < tris.length; i++) {
-    if (!Number.isFinite(tris[i])) return false;
-  }
-  return true;
+function dedupeKey(nameEn, side) {
+  return `${nameEn.toLowerCase().replace(/\s+/g, ' ').trim()}|${side}`;
 }
 
 async function main() {
@@ -318,96 +459,381 @@ async function main() {
       'draco3d.encoder': encoderModule,
     });
 
-  // Pass 1: Read, filter, collect world-space geometry arrays so we can compute exact normalization shifts
-  const extracted = []; // { sourceKey, prefix, outFile, rawName, nameEn, side, system, muscleDepth, tris, bounds }
+  const extracted = [];
   let totalRawNodes = 0;
 
-  for (const src of SOURCES) {
-    const cachePath = await ensureCachedFile(src.srcFile);
-    console.log(`Reading ${src.srcFile} ...`);
+  // === PASS 1A: JMK712 skeleton, cardiovascular, nervous (preserves all ll_sk_*, ll_cv_*, ll_nv_* IDs!) ===
+  for (const src of JMK_SOURCES) {
+    const cachePath = await ensureCachedUrl(src.srcFile, `${JMK_BASE}/${src.srcFile}`);
+    console.log(`Reading JMK712 ${src.srcFile} ...`);
     const doc = await io.read(cachePath);
-    const root = doc.getRoot();
-    let keptForSrc = 0;
-    let srcNodes = 0;
+    let kept = 0;
+    let scanned = 0;
 
-    for (const node of root.listNodes()) {
+    for (const node of doc.getRoot().listNodes()) {
       const mesh = node.getMesh();
       if (!mesh) continue;
-      srcNodes++;
+      scanned++;
       totalRawNodes++;
 
-      const nodeName = node.getName() || mesh.getName() || '';
+      const nodeName = getNodeRawName(node, mesh, false);
       const worldMat = node.getWorldMatrix();
 
-      // Merge all primitives of this node into one world-space triangle array
       const chunks = [];
-      let totalFloats = 0;
       for (const prim of mesh.listPrimitives()) {
-        if (prim.getMode() !== 4 && prim.getMode() !== undefined) continue; // TRIANGLES only
+        if (prim.getMode() !== 4 && prim.getMode() !== undefined) continue;
         const arr = extractWorldTriangles(prim, worldMat);
-        if (arr && arr.length >= 9) {
-          chunks.push(arr);
-          totalFloats += arr.length;
-        }
+        if (arr && arr.length >= 9) chunks.push(arr);
       }
-      if (totalFloats < 9) continue;
+      if (chunks.length === 0) continue;
 
-      let tris = new Float32Array(totalFloats);
-      let off = 0;
-      for (const c of chunks) {
-        tris.set(c, off);
-        off += c.length;
-      }
-
+      const tris = concatFloat32Arrays(chunks);
       if (!isValidTriangleBuffer(tris)) continue;
-      let bounds = computeBounds(tris);
+      const bounds = computeBounds(tris);
       const centerX = (bounds.min[0] + bounds.max[0]) * 0.5;
       const { rawName, nameEn, side } = parseNodeMeta(nodeName, centerX);
 
-      // 1. Keyword exclusions (upper limb, hand, thorax, head, upper abdomen, L1-L4 spine)
-      if (EXCLUDE_RE.test(nameEn) || DEEP_FOOT_OR_HAND_CHECK.test(nameEn)) continue;
+      if (!passesCorridorFilter(nameEn, side, bounds, false)) continue;
 
-      // 2. Hard spatial corridor check (eliminates hanging arms/hands beside hips and head/torso)
-      if (bounds.min[1] > 1.03) continue;
-      if (centerX < -0.23 || centerX > 0.23) continue;
-      // Extra guard against far-lateral arm/hand fragments sticking into bounds
-      if (bounds.min[0] < -0.265 || bounds.max[0] > 0.265) continue;
-
-      // 3. Bilateral pelvis whitelist vs unilateral RIGHT lower limb rule
-      const isBilateral = BILATERAL_PELVIS_RE.test(nameEn);
-      if (!isBilateral) {
-        if (side === 'l') continue;
-        // Double-check geometry center for unlabeled meshes
-        if (side === 'mid' && centerX > 0.025) continue;
-        if (centerX > 0.03) continue;
-      }
-
-      // 4. Filter out any tiny high-torso fragment sitting wholly above L5/iliac crest except pelvis vessels/nerves
-      if (bounds.min[1] > 0.99 && !isBilateral) continue;
-
-      const { system, muscleDepth } = classifySystem(src.key, nameEn);
-      // Skip non-essential microscopic bursae to keep the viewer super crisp & responsive
-      if (/\bbursa\b/i.test(nameEn)) continue;
+      const system =
+        src.key === 'skeleton'
+          ? LIGAMENT_RE.test(nameEn)
+            ? 'ligament'
+            : 'bone'
+          : src.key === 'cardiovascular'
+            ? VEIN_RE.test(nameEn)
+              ? 'vein'
+              : 'artery'
+            : 'nerve';
 
       extracted.push({
-        sourceKey: src.key,
+        groupKey: src.key,
         prefix: src.prefix,
         outFile: src.outFile,
         rawName,
         nameEn,
         side,
         system,
-        muscleDepth,
+        muscleDepth: undefined,
         tris,
         bounds,
-        isBilateral,
       });
-      keptForSrc++;
+      kept++;
     }
-    console.log(`  ${src.srcFile}: scanned ${srcNodes} mesh nodes -> kept ${keptForSrc}`);
+    console.log(`  JMK712 ${src.srcFile}: scanned ${scanned} -> kept ${kept}`);
   }
 
-  // Pass 2: Compute exact sole shift (Y) & pelvis midline (X) from right foot & sacrum/pelvis bones
+  // === PASS 1B: Real Z-Anatomy Joints, Ligaments, Menisci, Capsules & Fibrocartilage ===
+  const jointSeen = new Set();
+  const tendonSeen = new Set();
+  const jointItems = [];
+  const tendonItems = [];
+  const muscleItems = [];
+
+  // Override these from musi27 because JMK/nqwrc have lower-quality/corrupted meshes for them
+  const MUSI27_PRIORITY_RE = /^(superior fibular retinaculum|inferior fibular retinaculum)$/i;
+
+  // 1B-i: nqwrc/3d-anatomy joints.glb (primary high-poly source)
+  {
+    const cachePath = await ensureCachedUrl('nqwrc_joints.glb', `${NQWRC_BASE}/joints.glb`);
+    console.log('Reading nqwrc joints.glb ...');
+    const doc = await io.read(cachePath);
+    let kept = 0;
+    let scanned = 0;
+
+    for (const node of doc.getRoot().listNodes()) {
+      const mesh = node.getMesh();
+      if (!mesh) continue;
+      scanned++;
+      totalRawNodes++;
+
+      const nodeName = getNodeRawName(node, mesh, false);
+      const worldMat = node.getWorldMatrix();
+
+      const chunks = [];
+      for (const prim of mesh.listPrimitives()) {
+        if (prim.getMode() !== 4 && prim.getMode() !== undefined) continue;
+        const arr = extractWorldTriangles(prim, worldMat);
+        if (arr && arr.length >= 9) chunks.push(arr);
+      }
+      if (chunks.length === 0) continue;
+
+      const tris = concatFloat32Arrays(chunks);
+      if (!isValidTriangleBuffer(tris)) continue;
+      const bounds = computeBounds(tris);
+      const centerX = (bounds.min[0] + bounds.max[0]) * 0.5;
+      const { rawName, nameEn, side } = parseNodeMeta(nodeName, centerX);
+
+      if (!passesCorridorFilter(nameEn, side, bounds, true)) continue;
+      if (MUSI27_PRIORITY_RE.test(nameEn)) continue;
+
+      const key = dedupeKey(nameEn, side);
+      if (jointSeen.has(key)) continue;
+      jointSeen.add(key);
+
+      jointItems.push({
+        groupKey: 'joints',
+        prefix: 'll_jg',
+        outFile: 'lower_limb_joints.glb',
+        rawName,
+        nameEn,
+        side,
+        system: 'ligament',
+        muscleDepth: undefined,
+        tris,
+        bounds,
+      });
+      kept++;
+    }
+    console.log(`  nqwrc joints.glb: scanned ${scanned} -> kept ${kept}`);
+  }
+
+  // 1B-ii: musi27/live-anatomy-atlas ligaments.deep.glb & ligaments.outer.glb (supplements missing ATFL/CFL/PTFL/Spring/Patellar/Quad tendon/Zona orbicularis + fixed fibular retinacula)
+  for (const srcFile of ['ligaments.deep.glb', 'ligaments.outer.glb']) {
+    const cachePath = await ensureCachedUrl(`musi27_${srcFile}`, `${MUSI27_BASE}/${srcFile}`);
+    console.log(`Reading musi27 ${srcFile} ...`);
+    const doc = await io.read(cachePath);
+    let keptLig = 0;
+    let keptTen = 0;
+    let scanned = 0;
+
+    for (const node of doc.getRoot().listNodes()) {
+      const mesh = node.getMesh();
+      if (!mesh) continue;
+      scanned++;
+      totalRawNodes++;
+
+      const nodeName = getNodeRawName(node, mesh, true);
+      const worldMat = node.getWorldMatrix();
+
+      const chunks = [];
+      for (const prim of mesh.listPrimitives()) {
+        if (prim.getMode() !== 4 && prim.getMode() !== undefined) continue;
+        const arr = extractWorldTriangles(prim, worldMat);
+        if (arr && arr.length >= 9) chunks.push(arr);
+      }
+      if (chunks.length === 0) continue;
+
+      const tris = concatFloat32Arrays(chunks);
+      if (!isValidTriangleBuffer(tris)) continue;
+      const bounds = computeBounds(tris);
+      const centerX = (bounds.min[0] + bounds.max[0]) * 0.5;
+      const { rawName, nameEn, side } = parseNodeMeta(nodeName, centerX);
+
+      if (!passesCorridorFilter(nameEn, side, bounds, true)) continue;
+
+      // Route Quadriceps tendon to first-class tendons GLB
+      if (/^quadriceps tendon$/i.test(nameEn)) {
+        const tKey = dedupeKey(nameEn, side);
+        if (!tendonSeen.has(tKey)) {
+          tendonSeen.add(tKey);
+          tendonItems.push({
+            groupKey: 'tendons',
+            prefix: 'll_tn',
+            outFile: 'lower_limb_tendons.glb',
+            rawName,
+            nameEn,
+            side,
+            system: 'tendon',
+            muscleDepth: undefined,
+            tris,
+            bounds,
+          });
+          keptTen++;
+        }
+        continue;
+      }
+
+      const key = dedupeKey(nameEn, side);
+      if (jointSeen.has(key)) continue;
+      jointSeen.add(key);
+
+      jointItems.push({
+        groupKey: 'joints',
+        prefix: 'll_jg',
+        outFile: 'lower_limb_joints.glb',
+        rawName,
+        nameEn,
+        side,
+        system: 'ligament',
+        muscleDepth: undefined,
+        tris,
+        bounds,
+      });
+      keptLig++;
+    }
+    console.log(`  musi27 ${srcFile}: scanned ${scanned} -> added ${keptLig} ligaments/fasciae, ${keptTen} tendons`);
+  }
+
+  // === PASS 1C: nqwrc/3d-anatomy muscular.glb (splits Muscle Belly vs Tendon with watertight MTJ caps!) ===
+  {
+    const cachePath = await ensureCachedUrl('nqwrc_muscular.glb', `${NQWRC_BASE}/muscular.glb`);
+    console.log('Reading nqwrc muscular.glb ...');
+    const doc = await io.read(cachePath);
+    let keptMuscle = 0;
+    let keptTendon = 0;
+    let keptFascia = 0;
+    let splitCount = 0;
+    let scanned = 0;
+
+    for (const node of doc.getRoot().listNodes()) {
+      const mesh = node.getMesh();
+      if (!mesh) continue;
+      scanned++;
+      totalRawNodes++;
+
+      const nodeName = getNodeRawName(node, mesh, false);
+      const worldMat = node.getWorldMatrix();
+
+      const bellyChunks = [];
+      const tendonChunks = [];
+      const allChunks = [];
+
+      for (const prim of mesh.listPrimitives()) {
+        if (prim.getMode() !== 4 && prim.getMode() !== undefined) continue;
+        const arr = extractWorldTriangles(prim, worldMat);
+        if (!arr || arr.length < 9) continue;
+        allChunks.push(arr);
+        const matName = prim.getMaterial()?.getName() || '';
+        if (/tendon/i.test(matName)) {
+          tendonChunks.push(arr);
+        } else {
+          bellyChunks.push(arr);
+        }
+      }
+      if (allChunks.length === 0) continue;
+
+      const allTris = concatFloat32Arrays(allChunks);
+      if (!isValidTriangleBuffer(allTris)) continue;
+      const allBounds = computeBounds(allTris);
+      const centerX = (allBounds.min[0] + allBounds.max[0]) * 0.5;
+      const { rawName, nameEn, side } = parseNodeMeta(nodeName, centerX);
+
+      if (!passesCorridorFilter(nameEn, side, allBounds, false)) continue;
+
+      const key = dedupeKey(nameEn, side);
+
+      // Standalone named tendons -> lower_limb_tendons.glb
+      if (/^(calcaneal tendon|tendon of extensor digitorum longus|quadriceps tendon)$/i.test(nameEn)) {
+        if (!tendonSeen.has(key)) {
+          tendonSeen.add(key);
+          tendonItems.push({
+            groupKey: 'tendons',
+            prefix: 'll_tn',
+            outFile: 'lower_limb_tendons.glb',
+            rawName,
+            nameEn,
+            side,
+            system: 'tendon',
+            muscleDepth: undefined,
+            tris: allTris,
+            bounds: allBounds,
+          });
+          keptTendon++;
+        }
+        continue;
+      }
+
+      // Fasciae, septa, aponeurosis, IT band, inguinal ligament, retinacula, tendon sheaths, fibrous arches
+      if (LIGAMENT_RE.test(nameEn)) {
+        if (jointSeen.has(key)) continue;
+        jointSeen.add(key);
+        jointItems.push({
+          groupKey: 'joints',
+          prefix: 'll_jg',
+          outFile: 'lower_limb_joints.glb',
+          rawName,
+          nameEn,
+          side,
+          system: 'ligament',
+          muscleDepth: undefined,
+          tris: allTris,
+          bounds: allBounds,
+        });
+        keptFascia++;
+        continue;
+      }
+
+      const muscleDepth = SUPERFICIAL_MUSCLE_RE.test(nameEn) ? 'superficial' : 'deep';
+      const bellyTrisRaw = bellyChunks.length > 0 ? concatFloat32Arrays(bellyChunks) : null;
+      const tendonTrisRaw = tendonChunks.length > 0 ? concatFloat32Arrays(tendonChunks) : null;
+      const tendonTriCount = tendonTrisRaw ? tendonTrisRaw.length / 9 : 0;
+
+      if (bellyTrisRaw && tendonTrisRaw && bellyTrisRaw.length >= 27 && tendonTriCount >= 12) {
+        // Split at MTJ and seal boundary loops on both halves so both slice as watertight solids!
+        const cappedBelly = capBoundaryLoops(bellyTrisRaw);
+        const cappedTendon = capBoundaryLoops(tendonTrisRaw);
+        const bBounds = computeBounds(cappedBelly);
+        const tBounds = computeBounds(cappedTendon);
+        const tendonNameEn = makeTendonName(nameEn);
+        const tKey = dedupeKey(tendonNameEn, side);
+
+        muscleItems.push({
+          groupKey: 'muscular',
+          prefix: 'll_mu',
+          outFile: 'lower_limb_muscular.glb',
+          rawName,
+          nameEn,
+          side,
+          system: 'muscle',
+          muscleDepth,
+          tris: cappedBelly,
+          bounds: bBounds,
+        });
+        keptMuscle++;
+        splitCount++;
+
+        if (!tendonSeen.has(tKey)) {
+          tendonSeen.add(tKey);
+          tendonItems.push({
+            groupKey: 'tendons',
+            prefix: 'll_tn',
+            outFile: 'lower_limb_tendons.glb',
+            rawName: `${tendonNameEn}.${side === 'mid' ? 'm' : side}`,
+            nameEn: tendonNameEn,
+            side,
+            system: 'tendon',
+            muscleDepth: undefined,
+            tris: cappedTendon,
+            bounds: tBounds,
+          });
+          keptTendon++;
+        }
+      } else {
+        muscleItems.push({
+          groupKey: 'muscular',
+          prefix: 'll_mu',
+          outFile: 'lower_limb_muscular.glb',
+          rawName,
+          nameEn,
+          side,
+          system: 'muscle',
+          muscleDepth,
+          tris: allTris,
+          bounds: allBounds,
+        });
+        keptMuscle++;
+      }
+    }
+    console.log(
+      `  nqwrc muscular.glb: scanned ${scanned} -> ${keptMuscle} muscles (${splitCount} MTJ-split), ${keptTendon} tendons, ${keptFascia} fasciae/arches`,
+    );
+  }
+
+  // Sort new groups deterministically so ll_jg_*, ll_mu_*, ll_tn_* IDs are 100% reproducible
+  const byNameSide = (a, b) => {
+    const na = a.nameEn.toLowerCase();
+    const nb = b.nameEn.toLowerCase();
+    if (na !== nb) return na < nb ? -1 : 1;
+    return a.side < b.side ? -1 : a.side > b.side ? 1 : 0;
+  };
+  jointItems.sort(byNameSide);
+  muscleItems.sort(byNameSide);
+  tendonItems.sort(byNameSide);
+
+  const allExtracted = [...extracted, ...jointItems, ...muscleItems, ...tendonItems];
+
+  // === PASS 2: Compute exact sole shift (Y) & pelvis midline (X) identically from JMK skeleton ===
   let footMinY = Infinity;
   let pelvisCenterXSum = 0;
   let pelvisCount = 0;
@@ -423,31 +849,30 @@ async function main() {
   if (!Number.isFinite(footMinY)) {
     footMinY = Math.min(...extracted.map((e) => e.bounds.min[1]));
   }
-  const shiftY = -footMinY + 0.004; // 4 mm plantar pad clearance above y=0
+  const shiftY = -footMinY + 0.004;
   const shiftX = pelvisCount > 0 ? -(pelvisCenterXSum / pelvisCount) : 0;
   console.log(`Normalization shift: shiftX=${shiftX.toFixed(4)}m, shiftY=${shiftY.toFixed(4)}m (footMinY=${footMinY.toFixed(4)}m)`);
 
   // Apply normalization shift & clip torso-spanning meshes at y <= 1.055m
   const MAX_Y = 1.055;
   const finalItems = [];
-  for (const item of extracted) {
+  for (const item of allExtracted) {
     const tris = item.tris;
     for (let i = 0; i < tris.length; i += 3) {
       tris[i] += shiftX;
       tris[i + 1] += shiftY;
     }
-    let clipped = item.bounds.max[1] + shiftY > MAX_Y + 0.005 ? clipTrianglesAboveY(tris, MAX_Y) : tris;
+    const clipped = item.bounds.max[1] + shiftY > MAX_Y + 0.005 ? clipTrianglesAboveY(tris, MAX_Y) : tris;
     if (clipped.length < 9) continue;
     const bounds = computeBounds(clipped);
 
-    // Final safety bounds check after shift & clip
     if (bounds.max[1] > MAX_Y + 0.01 || bounds.min[1] < -0.01) continue;
     if (bounds.min[0] < -0.24 || bounds.max[0] > 0.24) continue;
 
     finalItems.push({ ...item, tris: clipped, bounds });
   }
 
-  // Compute real anatomical axial landmark Y levels from actual Z-Anatomy bones
+  // Compute axial landmark Y levels from real Z-Anatomy bones
   const findBone = (re) => finalItems.find((e) => e.system === 'bone' && e.side !== 'l' && re.test(e.nameEn));
   const femur = findBone(/^femur$/i) || findBone(/\bfemur\b/i);
   const hipBone = findBone(/^hip bone$/i) || findBone(/\bhip bone\b/i);
@@ -470,21 +895,30 @@ async function main() {
   };
   console.log('Auto-detected real Z-Anatomy axial landmarks (m):', landmarks);
 
-  // Pass 3: Assign clean ASCII IDs & write Draco-compressed GLB per source file
+  // === PASS 3: Write 6 Draco-compressed GLBs + manifest ===
+  const OUTPUT_GROUPS = [
+    { key: 'skeleton', prefix: 'll_sk', outFile: 'lower_limb_skeleton.glb' },
+    { key: 'joints', prefix: 'll_jg', outFile: 'lower_limb_joints.glb' },
+    { key: 'tendons', prefix: 'll_tn', outFile: 'lower_limb_tendons.glb' },
+    { key: 'muscular', prefix: 'll_mu', outFile: 'lower_limb_muscular.glb' },
+    { key: 'cardiovascular', prefix: 'll_cv', outFile: 'lower_limb_cardiovascular.glb' },
+    { key: 'nervous', prefix: 'll_nv', outFile: 'lower_limb_nervous.glb' },
+  ];
+
   const manifestItems = [];
   let globalMinX = Infinity, globalMinY = Infinity, globalMinZ = Infinity;
   let globalMaxX = -Infinity, globalMaxY = -Infinity, globalMaxZ = -Infinity;
-  const sysCounts = { bone: 0, ligament: 0, muscle: 0, artery: 0, vein: 0, nerve: 0 };
+  const sysCounts = { bone: 0, ligament: 0, tendon: 0, muscle: 0, artery: 0, vein: 0, nerve: 0 };
 
-  for (const src of SOURCES) {
-    const groupItems = finalItems.filter((it) => it.sourceKey === src.key);
+  for (const grp of OUTPUT_GROUPS) {
+    const groupItems = finalItems.filter((it) => it.groupKey === grp.key);
     const outDoc = new Document();
     const buffer = outDoc.createBuffer();
-    const scene = outDoc.createScene(src.key);
+    const scene = outDoc.createScene(grp.key);
 
     for (let i = 0; i < groupItems.length; i++) {
       const it = groupItems[i];
-      const id = `${src.prefix}_${String(i).padStart(3, '0')}`;
+      const id = `${grp.prefix}_${String(i).padStart(3, '0')}`;
       const indexed = buildIndexedMeshArrays(it.tris);
 
       const posAcc = outDoc.createAccessor()
@@ -522,7 +956,7 @@ async function main() {
 
       manifestItems.push({
         id,
-        file: src.outFile,
+        file: grp.outFile,
         rawName: it.rawName,
         nameEn: it.nameEn,
         side: it.side,
@@ -546,14 +980,14 @@ async function main() {
       }),
     );
 
-    const outPath = path.join(OUT_DIR, src.outFile);
+    const outPath = path.join(OUT_DIR, grp.outFile);
     await io.write(outPath, outDoc);
     const sizeKB = (fs.statSync(outPath).size / 1024).toFixed(1);
-    console.log(`Wrote ${src.outFile}: ${groupItems.length} structures, ${sizeKB} KB`);
+    console.log(`Wrote ${grp.outFile}: ${groupItems.length} structures, ${sizeKB} KB`);
   }
 
   const manifest = {
-    source: 'Z-Anatomy / BodyParts3D (CC BY-SA 4.0)',
+    source: 'Z-Anatomy / BodyParts3D (CC BY-SA 4.0) via human-anatomy-online, nqwrc/3d-anatomy, live-anatomy-atlas',
     generatedAt: new Date().toISOString(),
     landmarks,
     bounds: {
@@ -567,7 +1001,7 @@ async function main() {
 
   const manifestPath = path.join(OUT_DIR, 'lower_limb_manifest.json');
   fs.writeFileSync(manifestPath, JSON.stringify(manifest));
-  const totalBytes = SOURCES.reduce((s, x) => s + fs.statSync(path.join(OUT_DIR, x.outFile)).size, 0);
+  const totalBytes = OUTPUT_GROUPS.reduce((s, x) => s + fs.statSync(path.join(OUT_DIR, x.outFile)).size, 0);
   console.log(`\nDONE! Scanned ${totalRawNodes} total nodes -> ${manifestItems.length} pelvis+right-lower-limb structures`);
   console.log('System counts:', sysCounts);
   console.log(`Total GLB payload: ${(totalBytes / 1024 / 1024).toFixed(2)} MB`);

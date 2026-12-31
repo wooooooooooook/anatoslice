@@ -1,21 +1,88 @@
 import * as THREE from 'three';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
+import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
+import { EffectComposer } from 'three/examples/jsm/postprocessing/EffectComposer.js';
+import { GTAOPass } from 'three/examples/jsm/postprocessing/GTAOPass.js';
+import { OutputPass } from 'three/examples/jsm/postprocessing/OutputPass.js';
+import { RenderPass } from 'three/examples/jsm/postprocessing/RenderPass.js';
 import { loadRealLowerLimbAnatomy, type RealAnatomyAssembly } from '../anatomy/loadRealAnatomy.ts';
+import { LodManager, type LodRegion } from '../anatomy/LodManager.ts';
 import type {
   AnatomyEntry,
   LayerVisibility,
   LowerLimbManifest,
+  PlaneROI,
   SliceBasis,
   SliceState,
   SlicedStructure,
 } from '../anatomy/types.ts';
 import { CapMeshManager } from '../slicing/CapMeshManager.ts';
 
-export type CameraPreset = 'anterior' | 'posterior' | 'lateral' | 'medial' | 'reset';
+export type CameraPreset =
+  | 'anterior'
+  | 'posterior'
+  | 'lateral'
+  | 'medial'
+  | 'hip'
+  | 'knee'
+  | 'ankle'
+  | 'reset';
 
 export interface Scene3DCallbacks {
   onHover: (id: string | null, clientX: number, clientY: number) => void;
   onSelect: (id: string | null) => void;
+}
+
+/**
+ * GTAOPass subclass that hides translucent/non-depth-writing helpers (plane gizmo,
+ * ghost wireframes, hollow fascia sleeves, translucent muscles) during the depth/normal
+ * override pass so clipped shells never cast phantom black AO across cross-sections.
+ */
+class ClippedGTAOPass extends GTAOPass {
+  private readonly excludedObjects: THREE.Object3D[];
+
+  constructor(
+    scene: THREE.Scene,
+    camera: THREE.Camera,
+    width: number,
+    height: number,
+    excludedObjects: THREE.Object3D[],
+  ) {
+    super(scene, camera, width, height);
+    this.excludedObjects = excludedObjects;
+    this.normalMaterial.side = THREE.DoubleSide;
+  }
+
+  public override renderOverride(
+    renderer: THREE.WebGLRenderer,
+    overrideMaterial: THREE.MeshNormalMaterial,
+    renderTarget: THREE.WebGLRenderTarget,
+    clearColor?: THREE.ColorRepresentation,
+    clearAlpha?: number,
+  ): void {
+    const saved: Array<{ obj: THREE.Object3D; vis: boolean }> = [];
+    const hide = (obj: THREE.Object3D) => {
+      if (obj.visible) {
+        saved.push({ obj, vis: true });
+        obj.visible = false;
+      }
+    };
+
+    for (const ex of this.excludedObjects) hide(ex);
+    this.scene.traverse((obj) => {
+      if (!obj.visible || !(obj instanceof THREE.Mesh)) return;
+      const mat = Array.isArray(obj.material) ? obj.material[0] : obj.material;
+      if (mat && mat.transparent && mat.depthWrite === false) {
+        hide(obj);
+      }
+    });
+
+    try {
+      super.renderOverride(renderer, overrideMaterial, renderTarget, clearColor, clearAlpha);
+    } finally {
+      for (const s of saved) s.obj.visible = s.vis;
+    }
+  }
 }
 
 export class Scene3D {
@@ -25,7 +92,22 @@ export class Scene3D {
   private readonly camera: THREE.PerspectiveCamera;
   private readonly controls: OrbitControls;
   private readonly capManager = new CapMeshManager();
+  private readonly lodManager = new LodManager();
+  private readonly anatomyRoot = new THREE.Group();
+  private readonly variantGroup = new THREE.Group();
+  private readonly ghostGroup = new THREE.Group();
   private readonly clipPlane = new THREE.Plane(new THREE.Vector3(0, -1, 0), 0.65);
+  private envRT: THREE.WebGLRenderTarget | null = null;
+  private composer: EffectComposer | null = null;
+  private gtaoPass: ClippedGTAOPass | null = null;
+  private hdEnabled = true;
+  private lodRequestToken = 0;
+  private mirrored = false;
+
+  private activeEntries: AnatomyEntry[] = [];
+  private activeById = new Map<string, AnatomyEntry>();
+  private suppressedIds = new Set<string>();
+  private ghostMeshes: THREE.Mesh[] = [];
 
   private readonly raycaster = new THREE.Raycaster();
   private readonly pointer = new THREE.Vector2();
@@ -65,12 +147,24 @@ export class Scene3D {
       alpha: false,
       powerPreference: 'high-performance',
     });
-    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+    const dpr = Math.min(window.devicePixelRatio || 1, 3);
+    this.renderer.setPixelRatio(dpr);
     this.renderer.setSize(w, h);
     this.renderer.localClippingEnabled = true;
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
-    this.renderer.toneMappingExposure = 1.1;
+    this.renderer.toneMappingExposure = 1.06;
     container.appendChild(this.renderer.domElement);
+
+    // Studio IBL environment for rich anatomical clearcoat / bone / wet-tissue speculars
+    try {
+      const pmrem = new THREE.PMREMGenerator(this.renderer);
+      this.envRT = pmrem.fromScene(new RoomEnvironment(), 0.04);
+      this.scene.environment = this.envRT.texture;
+      this.scene.environmentIntensity = 0.52;
+      pmrem.dispose();
+    } catch (err) {
+      console.warn('RoomEnvironment IBL init skipped:', err);
+    }
 
     this.controls = new OrbitControls(this.camera, this.renderer.domElement);
     this.controls.enableDamping = true;
@@ -88,8 +182,16 @@ export class Scene3D {
     this.setupLighting();
     this.setupFloorGrid();
 
-    this.scene.add(this.capManager.group);
-    this.scene.add(this.capManager.planeIndicator);
+    this.anatomyRoot.name = 'anatomy_root';
+    this.variantGroup.name = 'variation_meshes';
+    this.ghostGroup.name = 'variation_ghost_meshes';
+    this.anatomyRoot.add(this.variantGroup);
+    this.anatomyRoot.add(this.ghostGroup);
+    this.anatomyRoot.add(this.capManager.group);
+    this.anatomyRoot.add(this.capManager.planeIndicator);
+    this.scene.add(this.anatomyRoot);
+
+    this.setupPostProcessing(w, h, dpr);
 
     this.bindEvents();
 
@@ -112,7 +214,9 @@ export class Scene3D {
         intensity: mat.emissiveIntensity ?? 0,
       });
     }
-    this.scene.add(assembly.group);
+    this.anatomyRoot.add(assembly.group);
+    this.activeEntries = assembly.entries.slice();
+    this.activeById = new Map(assembly.byId);
 
     // Center orbit target on real Z-Anatomy lower-limb bounds
     const b = assembly.manifest.bounds;
@@ -164,7 +268,7 @@ export class Scene3D {
     });
     const ring = new THREE.Mesh(ringGeo, ringMat);
     ring.position.set(-0.09, 0.001, 0.02);
-    this.scene.add(ring);
+    this.anatomyRoot.add(ring);
   }
 
   private bindEvents(): void {
@@ -209,12 +313,106 @@ export class Scene3D {
     this.callbacks.onHover(null, 0, 0);
   };
 
+  private clearGhostMeshes(): void {
+    for (const m of this.ghostMeshes) {
+      this.ghostGroup.remove(m);
+      if (Array.isArray(m.material)) {
+        m.material.forEach((mat) => mat.dispose());
+      } else {
+        m.material.dispose();
+      }
+    }
+    this.ghostMeshes = [];
+  }
+
+  public setVariationState(
+    variantEntries: AnatomyEntry[],
+    suppressedIds: Set<string>,
+    ghostEntries: AnatomyEntry[],
+    ghostEnabled: boolean,
+  ): void {
+    if (!this.assembly) return;
+    this.suppressedIds = new Set(suppressedIds);
+
+    // Detach previous variant meshes without disposing cached geometries owned by VariationManager
+    while (this.variantGroup.children.length > 0) {
+      this.variantGroup.remove(this.variantGroup.children[0]);
+    }
+    for (const ve of variantEntries) {
+      if (!this.baseEmissives.has(ve.meta.id)) {
+        const mat = ve.mesh.material as THREE.MeshStandardMaterial | THREE.MeshPhysicalMaterial;
+        this.baseEmissives.set(ve.meta.id, {
+          color: mat.emissive ? mat.emissive.clone() : new THREE.Color(0x000000),
+          intensity: mat.emissiveIntensity ?? 0,
+        });
+      }
+      this.variantGroup.add(ve.mesh);
+    }
+
+    // Rebuild translucent cyan wireframe ghost references for suppressed standard structures
+    this.clearGhostMeshes();
+    if (ghostEnabled && ghostEntries.length > 0) {
+      for (const ge of ghostEntries) {
+        const ghostMat = new THREE.MeshBasicMaterial({
+          color: new THREE.Color('#38bdf8'),
+          wireframe: true,
+          transparent: true,
+          opacity: 0.28,
+          depthWrite: false,
+          clippingPlanes: this.assembly.clippingPlanes,
+        });
+        const ghostMesh = new THREE.Mesh(ge.geometry, ghostMat);
+        ghostMesh.renderOrder = 10;
+        ghostMesh.raycast = () => {};
+        this.ghostGroup.add(ghostMesh);
+        this.ghostMeshes.push(ghostMesh);
+      }
+    }
+
+    // Rebuild active entry list & lookup map (excluding suppressed standard structures)
+    this.activeEntries = [];
+    this.activeById = new Map();
+    for (const entry of this.assembly.entries) {
+      if (this.suppressedIds.has(entry.meta.id)) {
+        entry.mesh.visible = false;
+        continue;
+      }
+      this.activeEntries.push(entry);
+      this.activeById.set(entry.meta.id, entry);
+    }
+    for (const ve of variantEntries) {
+      this.activeEntries.push(ve);
+      this.activeById.set(ve.meta.id, ve);
+    }
+  }
+
+  public setMirrored(mirrored: boolean): void {
+    if (this.mirrored === mirrored) return;
+    this.mirrored = mirrored;
+    this.anatomyRoot.scale.set(mirrored ? -1 : 1, 1, 1);
+    this.anatomyRoot.updateMatrixWorld(true);
+    this.camera.position.x = -this.camera.position.x;
+    this.controls.target.x = -this.controls.target.x;
+    if (this.camAnim.active) {
+      this.camAnim.targetPos.x = -this.camAnim.targetPos.x;
+      this.camAnim.targetLook.x = -this.camAnim.targetLook.x;
+    }
+    this.controls.update();
+  }
+
+  public focusCamera(pos: [number, number, number], lookAt: [number, number, number]): void {
+    const signX = this.mirrored ? -1 : 1;
+    this.camAnim.targetPos.set(pos[0] * signX, pos[1], pos[2]);
+    this.camAnim.targetLook.set(lookAt[0] * signX, lookAt[1], lookAt[2]);
+    this.camAnim.active = true;
+  }
+
   private pickStructure(): string | null {
     if (!this.assembly) return null;
     this.raycaster.setFromCamera(this.pointer, this.camera);
 
     const targets: THREE.Object3D[] = [];
-    for (const entry of this.assembly.entries) {
+    for (const entry of this.activeEntries) {
       if (!entry.mesh.visible) continue;
       targets.push(entry.mesh);
     }
@@ -223,6 +421,7 @@ export class Scene3D {
     }
 
     const hits = this.raycaster.intersectObjects(targets, false);
+    let fallbackHollowId: string | null = null;
     for (const hit of hits) {
       const id = hit.object.userData.anatomyId as string | undefined;
       if (!id) continue;
@@ -233,29 +432,160 @@ export class Scene3D {
           continue;
         }
       }
+      const entry = this.activeById.get(id);
+      if (entry?.meta.isHollowFascia) {
+        if (fallbackHollowId === null) fallbackHollowId = id;
+        continue;
+      }
       return id;
     }
-    return null;
+    return fallbackHollowId;
+  }
+
+  private setupPostProcessing(w: number, h: number, dpr: number): void {
+    try {
+      const isWebGL2 = this.renderer.capabilities.isWebGL2;
+      const rt = new THREE.WebGLRenderTarget(
+        Math.max(2, Math.round(w * dpr)),
+        Math.max(2, Math.round(h * dpr)),
+        {
+          type: THREE.HalfFloatType,
+          samples: isWebGL2 ? 4 : 0,
+        },
+      );
+      const composer = new EffectComposer(this.renderer, rt);
+      composer.setPixelRatio(dpr);
+      composer.setSize(w, h);
+
+      const renderPass = new RenderPass(this.scene, this.camera);
+      composer.addPass(renderPass);
+
+      const gtaoPass = new ClippedGTAOPass(
+        this.scene,
+        this.camera,
+        w,
+        h,
+        [this.capManager.planeIndicator, this.ghostGroup],
+      );
+      gtaoPass.output = GTAOPass.OUTPUT.Default;
+      gtaoPass.blendIntensity = 0.48;
+      // Tuned for 1:1 human meter scale (limb diameter ~12–18 cm)
+      gtaoPass.updateGtaoMaterial({
+        radius: 0.032,
+        distanceExponent: 1.8,
+        thickness: 0.055,
+        scale: 1.12,
+        samples: 12,
+      });
+      gtaoPass.updatePdMaterial({
+        lumaPhi: 10,
+        depthPhi: 2,
+        normalPhi: 3,
+        radius: 6,
+        samples: 8,
+      });
+      gtaoPass.enabled = this.hdEnabled;
+      composer.addPass(gtaoPass);
+
+      const outputPass = new OutputPass();
+      composer.addPass(outputPass);
+
+      this.composer = composer;
+      this.gtaoPass = gtaoPass;
+    } catch (err) {
+      console.warn('EffectComposer/GTAO fallback to direct rendering:', err);
+      this.composer = null;
+      this.gtaoPass = null;
+    }
+  }
+
+  public setHdQuality(enabled: boolean): void {
+    this.hdEnabled = enabled;
+    if (this.gtaoPass) {
+      this.gtaoPass.enabled = enabled;
+    }
+  }
+
+  public applyRegionalLod(
+    region: LodRegion | null,
+    hdEnabled: boolean,
+    onStatus?: (state: 'idle' | 'loading' | 'ready') => void,
+    onApplied?: () => void,
+  ): void {
+    this.hdEnabled = hdEnabled;
+    if (this.gtaoPass) this.gtaoPass.enabled = hdEnabled;
+
+    if (!this.assembly) {
+      onStatus?.('idle');
+      return;
+    }
+
+    const token = ++this.lodRequestToken;
+    if (!hdEnabled || !region) {
+      const changed = this.lodManager.applyRegion(null, hdEnabled, this.assembly.byId);
+      onStatus?.('idle');
+      if (changed) onApplied?.();
+      return;
+    }
+
+    if (this.lodManager.isLoaded(region)) {
+      const changed = this.lodManager.applyRegion(region, true, this.assembly.byId);
+      onStatus?.('ready');
+      if (changed) onApplied?.();
+      return;
+    }
+
+    onStatus?.('loading');
+    this.lodManager
+      .loadRegion(region)
+      .then(() => {
+        if (token !== this.lodRequestToken || !this.assembly) return;
+        const changed = this.lodManager.applyRegion(region, this.hdEnabled, this.assembly.byId);
+        onStatus?.(this.hdEnabled ? 'ready' : 'idle');
+        if (changed) onApplied?.();
+      })
+      .catch((err) => {
+        if (token !== this.lodRequestToken) return;
+        console.warn(`Failed to load HD LOD pack (${region}):`, err);
+        onStatus?.('idle');
+      });
   }
 
   public applySlice(
     state: SliceState,
     basis: SliceBasis,
     slices: SlicedStructure[],
+    roiBounds?: PlaneROI | null,
   ): void {
     if (!this.assembly) return;
     this.sliceEnabled = state.enabled;
-    const normal = new THREE.Vector3(...basis.planeNormal).normalize();
-    const constant = -normal.dot(new THREE.Vector3(...basis.origin));
+    const signX = this.mirrored ? -1 : 1;
+    const normal = new THREE.Vector3(
+      basis.planeNormal[0] * signX,
+      basis.planeNormal[1],
+      basis.planeNormal[2],
+    ).normalize();
+    const origin = new THREE.Vector3(
+      basis.origin[0] * signX,
+      basis.origin[1],
+      basis.origin[2],
+    );
+    const constant = -normal.dot(origin);
     this.clipPlane.set(normal, constant);
 
     const planes = this.assembly.clippingPlanes;
     planes.length = 0;
     if (state.enabled) {
       planes.push(this.clipPlane);
+      if (this.gtaoPass) {
+        this.gtaoPass.normalMaterial.clippingPlanes = [this.clipPlane];
+      }
       this.capManager.setVisible(true);
-      this.capManager.update(basis, slices, this.hoveredId, this.selectedId, this.isolatedId);
+      this.capManager.update(basis, slices, this.hoveredId, this.selectedId, this.isolatedId, roiBounds);
     } else {
+      if (this.gtaoPass) {
+        this.gtaoPass.normalMaterial.clippingPlanes = [];
+      }
       this.capManager.setVisible(false);
       this.capManager.clearCaps();
     }
@@ -275,6 +605,12 @@ export class Scene3D {
     this.hiddenIds = hiddenIds;
 
     for (const entry of this.assembly.entries) {
+      if (this.suppressedIds.has(entry.meta.id)) {
+        entry.mesh.visible = false;
+      }
+    }
+
+    for (const entry of this.activeEntries) {
       const sys = entry.meta.system;
       let visible = visibility[sys];
 
@@ -325,12 +661,24 @@ export class Scene3D {
   }
 
   public getEntries(): AnatomyEntry[] {
+    return this.activeEntries;
+  }
+
+  public getBaseEntries(): AnatomyEntry[] {
     return this.assembly ? this.assembly.entries : [];
+  }
+
+  public getBaseById(): Map<string, AnatomyEntry> {
+    return this.assembly ? this.assembly.byId : new Map();
+  }
+
+  public getClippingPlanes(): THREE.Plane[] {
+    return this.assembly ? this.assembly.clippingPlanes : [];
   }
 
   public getEntry(id: string | null): AnatomyEntry | null {
     if (!id || !this.assembly) return null;
-    return this.assembly.byId.get(id) ?? null;
+    return this.activeById.get(id) ?? this.assembly.byId.get(id) ?? null;
   }
 
   public setCameraPreset(preset: CameraPreset): void {
@@ -350,10 +698,27 @@ export class Scene3D {
       case 'medial':
         pos.set(t.x + 1.44, t.y + 0.03, t.z + 0.12);
         break;
+      case 'hip':
+        t.set(-0.082, 0.852, -0.012);
+        pos.set(-0.36, 0.94, 0.34);
+        break;
+      case 'knee':
+        t.set(-0.078, 0.432, -0.025);
+        pos.set(-0.32, 0.49, 0.28);
+        break;
+      case 'ankle':
+        t.set(-0.080, 0.062, -0.025);
+        pos.set(-0.28, 0.14, 0.24);
+        break;
       case 'reset':
       default:
         pos.set(t.x - 0.50, t.y + 0.34, t.z + 1.38);
         break;
+    }
+
+    if (this.mirrored) {
+      t.x = -t.x;
+      pos.x = -pos.x;
     }
 
     this.camAnim.targetPos.copy(pos);
@@ -362,15 +727,23 @@ export class Scene3D {
   }
 
   private handleResize(): void {
-    const w = this.container.clientWidth || 1;
-    const h = this.container.clientHeight || 1;
+    const w = this.container.clientWidth;
+    const h = this.container.clientHeight;
+    if (w < 2 || h < 2) return;
+    const dpr = Math.min(window.devicePixelRatio || 1, 3);
     this.camera.aspect = w / h;
     this.camera.updateProjectionMatrix();
+    this.renderer.setPixelRatio(dpr);
     this.renderer.setSize(w, h);
+    if (this.composer) {
+      this.composer.setPixelRatio(dpr);
+      this.composer.setSize(w, h);
+    }
   }
 
   private animate = (): void => {
     this.rafId = requestAnimationFrame(this.animate);
+    if (this.container.clientWidth < 2 || this.container.clientHeight < 2) return;
 
     if (this.camAnim.active) {
       this.camera.position.lerp(this.camAnim.targetPos, 0.11);
@@ -384,7 +757,11 @@ export class Scene3D {
     }
 
     this.controls.update();
-    this.renderer.render(this.scene, this.camera);
+    if (this.composer && this.hdEnabled) {
+      this.composer.render();
+    } else {
+      this.renderer.render(this.scene, this.camera);
+    }
   };
 
   public dispose(): void {
@@ -395,8 +772,16 @@ export class Scene3D {
     dom.removeEventListener('pointermove', this.onPointerMove);
     dom.removeEventListener('pointerup', this.onPointerUp);
     dom.removeEventListener('pointerleave', this.onPointerLeave);
+    this.clearGhostMeshes();
+    while (this.variantGroup.children.length > 0) {
+      this.variantGroup.remove(this.variantGroup.children[0]);
+    }
     this.controls.dispose();
     this.capManager.dispose();
+    this.lodManager.dispose();
+    this.gtaoPass?.dispose();
+    this.composer?.dispose();
+    this.envRT?.dispose();
     this.assembly?.dispose();
     this.renderer.dispose();
     if (dom.parentElement) dom.parentElement.removeChild(dom);
